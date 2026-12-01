@@ -382,9 +382,11 @@ Two things to know. The Python checkers do not rename a method together with the
 
 `text_refs` takes a repo path and lists the string literals and `//go:embed` patterns that name it, with file, line and enclosing function: the source-scan tests that `os.ReadFile` a source file, the embeds, the fixtures. A call graph does not see these. In Go it reads the syntax tree, so comments and identifiers do not match; in other languages it reads the string literals on indexed lines, and skips documentation files. A bare base name matches only where its directory part does not point at another file. It is a lead list: a path built at run time is missed, so use grep when you need every match.
 
-### Checking every edit: the Claude Code hook
+### Checking every edit: the Claude Code hook (optional)
 
-`ken hook check-edit` runs these checks on every edit an agent is about to make, without the agent having to call a tool, and `ken hook stop` hands over, at the end of the agent's turn, what is still broken. In `.claude/settings.json`:
+**The hook is opt-in, and most setups do not need it.** It pays in a repository without fast vet or build feedback. Where the agent runs `go vet` or the build after its edits, those already catch what the hook would: in a trial of 44 reports over six sessions, 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds (ADR-069). Nothing in ken installs it. `go_check_edit`, `ts_check_edit` and `py_check_edit` stay available for an agent to call.
+
+`ken hook check-edit` runs these checks on every edit an agent is about to make, without the agent having to call a tool, and `ken hook stop` hands over, at the end of the agent's turn, what is still broken. To opt in, add to `.claude/settings.json`:
 
 ```json
 {"hooks": {"PreToolUse": [{"matcher": "Edit|Write",

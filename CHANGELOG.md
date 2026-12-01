@@ -15,6 +15,10 @@ pre-built binaries.
 
 ## [Unreleased]
 
+### Changed
+
+- **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
+
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 
 ### Changed

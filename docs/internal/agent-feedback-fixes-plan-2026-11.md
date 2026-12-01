@@ -214,6 +214,10 @@ in the 10-hour session `2ac75230`). Whichever is built must keep the 2 acted-on 
 It would also keep the 1 wrong report. A test to write before either option: replay `calls.jsonl` through the rule and
 expect at least those 6 to survive.
 
+### F9 decision (2026-12-01)
+
+Francis decided from the record above that the hook is opt-in: the 2 acted-on reports were also caught by the agent's own `go vet` within seconds, well under the "a handful per 100" bar, and the 1.20 end-of-turn change cut the noise without changing the yield. ADR-069.
+
 ## Order
 
 1. F2 and F3: small, and they turn wrong answers into right ones.
