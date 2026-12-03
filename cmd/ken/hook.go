@@ -19,9 +19,17 @@ import (
 const hookUsage = `Usage: ken hook check-edit [--repo DIR] [--timeout SECONDS] [--max N] [--vet] [--quiet-incomplete] [--why] [--no-server] [--at-edit]
        ken hook stop [--repo DIR] [--timeout SECONDS] [--max N] [--no-server]
 
-A Claude Code hook: put it on PreToolUse for Edit and Write, and every edit the agent is about to make to a Go, TypeScript, JavaScript or
-Python file is checked first, as 'ken go|ts|py check-edit' would check it. The
-hook reads the tool call as JSON on standard input.
+An optional Claude Code hook. Nothing installs it; you add it yourself. It pays
+in a repository without fast vet or build feedback: where the agent runs go vet
+or the build after its edits, those catch what the hook would (in a trial of 44
+reports, the 2 that were acted on were also caught by the agent's own go vet
+within seconds; ADR-069). The go_check_edit, ts_check_edit and py_check_edit
+tools stay available to call.
+
+Put it on PreToolUse for Edit and Write, and every edit the agent is about to
+make to a Go, TypeScript, JavaScript or Python file is checked first, as
+'ken go|ts|py check-edit' would check it. The hook reads the tool call as JSON
+on standard input.
 
 It never blocks an edit. When the edit would cause errors that are not there
 now, the edit goes ahead: a refactor often breaks its callers in one edit and
@@ -55,7 +63,7 @@ Stop holds the turn open once, with what still stands as the reason, so the agen
 fixes it; the Stop that follows is let through. A break the next edit mends is
 never reported.
 
-In .claude/settings.json:
+To opt in, in .claude/settings.json:
 
   {"hooks": {"PreToolUse": [{"matcher": "Edit|Write",
       "hooks": [{"type": "command", "command": "ken hook check-edit", "timeout": 30}]}],

@@ -76,6 +76,7 @@ ADR statuses: **Proposed** (documenting design alternatives; no implementation d
 | [ADR-066](#adr-066-after-118-the-edit-check-reaches-further-more-checkers-renames-a-hook-and-files-that-go) | After 1.18 the edit check reaches further: more checkers, renames, a hook, and files that go | Accepted |
 | [ADR-067](#adr-067-the-edit-hook-asks-a-running-ken-mcp-over-a-socket-only-the-user-can-reach) | The edit hook asks a running ken-mcp over a socket only the user can reach | Accepted |
 | [ADR-068](#adr-068-a-change-to-what-the-go-command-lists-is-checked-again-only-where-it-reaches-and-a-watcher-refreshes-held-programs) | A change to what the go command lists is checked again only where it reaches, and a watcher refreshes held programs | Accepted |
+| [ADR-069](#adr-069-the-edit-hook-is-opt-in) | The edit hook is opt-in | Accepted |
 
 ---
 
@@ -3687,3 +3688,36 @@ The server's resident memory after each run of the cases was higher with the cha
 - `TestRefresh_equalsAFreshLoad` walks a chain of edits over a module and holds each refreshed program to a fresh load on every declaration (references and implementations, over 100 questions a step). The edits a refresh refuses now go through `refreshOnto`, and the chain gained the ones that change the list: a new file, a new package, a first test file, a method in it, the test file deleted, a file deleted, an import dropped, the package deleted.
 - `TestCheckEdit_aNewFileOrPackageChecksOnlyWhatItReaches`: six edits that change the list are checked against held programs with one or two packages type-checked, no load and no eviction, and agree with a runner that loads afresh.
 - `TestProgramCache_relistsWithoutLoadingAgain`, `TestProgramCache_renewBringsHeldProgramsUpToDate`, `TestProgramCache_keepsAProgramItCouldNotRefresh`, and the engine's watcher test, which now requires the one program to be loaded once and never dropped.
+
+## ADR-069: The edit hook is opt-in
+
+**Status:** Accepted
+**Date:** 2026-12-01
+**Decided by:** Francis, from the F9 trial (`agent-feedback-fixes-plan-2026-11.md`, "F9 measurement record").
+**Updates:** ADR-066 (decision 9, the hook), ADR-067 and ADR-068 (the hook's speed), and the 1.20 change that moved Go reports to the end of the turn (CHANGELOG 1.20.0; no ADR of its own).
+
+### Context
+
+ADR-066 shipped `ken hook check-edit` and the docs presented it as the way to get an edit check without the agent calling a tool; 1.20 added `ken hook stop`, and the docs told users to register both. The F9 trial sorted every report the hook made: 44 over six ordinary sessions that edited Go.
+
+- 38 (86%) described breakage the agent's next edit fixed anyway, a median 5 s later.
+- 2 were real and acted on. Both were also caught by the agent's own `go vet`, run within seconds of the report and before the fix, so the transcript cannot say the hook's report was what the agent acted on.
+- 3 were real and ignored (all `MOVED` notes; later builds and tests passed).
+- 1 was wrong (a build-tag artifact).
+
+The bar for a check that interrupts an agent is a handful of useful reports per 100. This is at most 2 per 44, and those 2 duplicate a check the agent ran anyway. 1.20's end-of-turn reporting silences the first group, which cuts the noise; it does not raise the yield, because the reports it keeps are the same 6.
+
+### Decision
+
+1. **The hook is opt-in.** USERS.md, the README, ARCHITECTURE.md and `ken hook --help` present it as optional, with one line on when it pays: a repository without fast vet or build feedback. No ken command or installer registered it before this ADR (registration was always a snippet the user pasted), so no code changes.
+2. **The hook code, its tests and its socket (`KEN_MCP_HOOK_SOCKET`) stay as they are.** A setup that registers the hook keeps working unchanged.
+3. **`go_references` and the `*_check_edit` MCP tools are unchanged.** An agent that calls `go_check_edit` asks for the check when it wants it; the trial says nothing against that.
+
+### What would reopen it
+
+A trial, sorted the way F9 was, that shows real reports which were acted on and which `go vet` or the build does not already catch, at a rate near the bar above. A repository without fast vet or build feedback is where to look.
+
+### Consequences
+
+- An agent that relied on the hook to hear about a broken build hears about it from its own `go vet` or build instead, or from calling `go_check_edit`.
+- `KEN_MCP_HOOK_SOCKET` still defaults to `1`: `ken-mcp` on stdio listens on its user-only socket whether or not a hook is registered. Its cost is a listener; turning it off by default was not part of this decision.
