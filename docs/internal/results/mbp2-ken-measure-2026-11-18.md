@@ -161,6 +161,8 @@ Against the thresholds set beforehand, both conditions for killing it fail: the 
 
 **Recommendation:** try the calibration constant first (a one-line change and this harness re-runs in under a minute); build exact BPE only if the residual spread matters to a caller. Francis's call.
 
+**Follow-up, 2026-12-03:** the constant was swept and not shipped; see [`approx-tokens-calibration-2026-12-03.md`](approx-tokens-calibration-2026-12-03.md).
+
 ## Reproducing
 
 ```bash
