@@ -27,6 +27,10 @@ cite as evidence. Moved here — tracked **deliberately** — from the gitignore
   amd64: the Go typed tier's resident memory (goinfer, tack) and
   `ApproxTokens` against real tokenizers.
 
+- **`approx-tokens-calibration-2026-12-03.md`** — the follow-up to M2 above:
+  a calibration constant for the token-budget estimate, swept from 1.05 to
+  1.20 against four tokenizers. Tested, not shipped.
+
 These are **archival** — they record what was measured at the time and are not
 updated. `outputs/` itself stays gitignored for live scratch work; only these
 load-bearing memos are promoted into version control.
