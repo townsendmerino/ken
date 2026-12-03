@@ -8,7 +8,7 @@ require (
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/google/jsonschema-go v0.4.3
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/odvcencio/gotreesitter v0.58.0
 	github.com/pkoukk/tiktoken-go v0.1.8
 	github.com/townsendmerino/aikit v1.86.0
