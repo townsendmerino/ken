@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -88,6 +89,9 @@ func SpawnExec(_ context.Context, dir string, env, argv []string) (Proc, error) 
 		return nil, err
 	}
 	cmd.Stderr = p.errb
+	// Once the server has exited, Wait gives up on its standard error after this long: a process the server started
+	// can hold that pipe open long after the server is gone, and Close would wait for it.
+	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -177,6 +181,7 @@ type Session struct {
 	dead    chan struct{} // closed when the reader stops
 	deadErr error
 	closed  bool
+	closing chan struct{} // closed when Close begins: a write still waiting gives up
 }
 
 // PathToURI and URIToPath convert between file paths and the file: URIs of LSP.
@@ -230,7 +235,7 @@ func Start(ctx context.Context, o Options) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("starting %s: %w", o.Name, err)
 	}
-	s := &Session{name: o.Name, root: o.Root, proc: proc, pending: map[int]chan rpcMsg{}, dead: make(chan struct{})}
+	s := &Session{name: o.Name, root: o.Root, proc: proc, pending: map[int]chan rpcMsg{}, dead: make(chan struct{}), closing: make(chan struct{})}
 	go s.readLoop(bufio.NewReaderSize(proc, 1<<20))
 	caps := o.Capabilities
 	if caps == nil {
@@ -253,7 +258,10 @@ func Start(ctx context.Context, o Options) (*Session, error) {
 		s.Close()
 		return nil, err
 	}
-	s.Notify("initialized", map[string]any{})
+	if err := s.write(ictx, message(nil, "initialized", map[string]any{}), true); err != nil {
+		s.Close()
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -292,12 +300,68 @@ func (s *Session) send(v any) error {
 	}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
+	return s.sendLocked(b)
+}
+
+func (s *Session) sendLocked(b []byte) error {
 	if _, err := fmt.Fprintf(s.proc, "Content-Length: %d\r\n\r\n", len(b)); err != nil {
 		return err
 	}
-	_, err = s.proc.Write(b)
+	_, err := s.proc.Write(b)
 	return err
 }
+
+// write sends v, giving up when ctx ends, the server exits or (unless force) Close begins. A write to a server that
+// has stopped reading its input would otherwise block for ever. A message still waiting its turn is dropped; one
+// already half written leaves the stream unreadable, so the server is ended (and with it the blocked write).
+func (s *Session) write(ctx context.Context, v any, force bool) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	const waiting, writing, dropped = 0, 1, 2
+	var state atomic.Int32
+	done := make(chan error, 1)
+	go func() {
+		s.wmu.Lock()
+		defer s.wmu.Unlock()
+		if !state.CompareAndSwap(waiting, writing) {
+			return
+		}
+		done <- s.sendLocked(b)
+	}()
+	closing := s.closing
+	if force {
+		closing = nil
+	}
+	var why error
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		why = ctx.Err()
+	case <-closing:
+		why = &closedError{name: s.name}
+	case <-s.dead:
+		why = s.exitError(nil)
+	}
+	if !state.CompareAndSwap(waiting, dropped) {
+		select {
+		case err := <-done: // it finished as we gave up
+			return err
+		default:
+		}
+		go func() { _ = s.proc.Close() }()
+	}
+	return why
+}
+
+// maxMessage bounds a message from the server, and maxHeader one header line: a server that sends more is broken,
+// and believing it would exhaust memory.
+const (
+	maxMessage = 256 << 20
+	maxHeader  = 64 << 10
+)
 
 func (s *Session) readLoop(r *bufio.Reader) {
 	var rerr error
@@ -310,17 +374,25 @@ func (s *Session) readLoop(r *bufio.Reader) {
 	for {
 		n := -1
 		for {
-			ln, err := r.ReadString('\n')
+			line, err := r.ReadSlice('\n')
+			if errors.Is(err, bufio.ErrBufferFull) || len(line) > maxHeader {
+				rerr = errors.New("language server sent a header line that is too long")
+				return
+			}
 			if err != nil {
 				rerr = err
 				return
 			}
-			ln = strings.TrimSpace(ln)
+			ln := strings.TrimSpace(string(line))
 			if ln == "" {
 				break
 			}
 			if v, ok := strings.CutPrefix(ln, "Content-Length:"); ok {
-				n, _ = strconv.Atoi(strings.TrimSpace(v))
+				n, err = strconv.Atoi(strings.TrimSpace(v))
+				if err != nil || n < 0 || n > maxMessage {
+					rerr = fmt.Errorf("language server sent an unusable Content-Length %q", strings.TrimSpace(v))
+					return
+				}
 			}
 		}
 		if n < 0 {
@@ -396,7 +468,16 @@ func (s *Session) callAs(ctx context.Context, method string, params any, force b
 	ch := make(chan rpcMsg, 1)
 	s.pending[id] = ch
 	s.mu.Unlock()
-	if err := s.send(message(id, method, params)); err != nil {
+	if err := s.write(ctx, message(id, method, params), force); err != nil {
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
+		switch {
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case errors.Is(err, ErrClosed):
+			return nil, err
+		}
 		return nil, s.exitError(err)
 	}
 	select {
@@ -411,8 +492,11 @@ func (s *Session) callAs(ctx context.Context, method string, params any, force b
 		s.mu.Lock()
 		delete(s.pending, id)
 		s.mu.Unlock()
-		// a pooled server would otherwise keep working on an answer nobody is waiting for
-		s.Notify("$/cancelRequest", map[string]any{"id": id})
+		// a pooled server would otherwise keep working on an answer nobody is waiting for; a server that does not
+		// take the notice within a few seconds is not reading at all
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = s.write(cctx, message(nil, "$/cancelRequest", map[string]any{"id": id}), false)
+		cancel()
 		return nil, ctx.Err()
 	}
 }
@@ -432,9 +516,10 @@ func (s *Session) exitError(cause error) error {
 	return &closedError{name: s.name}
 }
 
-// Notify sends a notification. A failed write is not reported: the next Call will say the server is gone.
+// Notify sends a notification. A failed write is not reported: the next Call will say the server is gone. It gives
+// up when Close begins, so a server that stops reading cannot hold a caller here past Close.
 func (s *Session) Notify(method string, params any) {
-	_ = s.send(message(nil, method, params))
+	_ = s.write(context.Background(), message(nil, method, params), false)
 }
 
 // Alive reports whether the server process is still answering.
@@ -455,12 +540,14 @@ func (s *Session) Close() {
 		return
 	}
 	s.closed = true
+	close(s.closing)
 	s.mu.Unlock()
 	if s.Alive() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_, _ = s.callAs(ctx, "shutdown", nil, true)
+		if _, err := s.callAs(ctx, "shutdown", nil, true); err == nil {
+			_ = s.write(ctx, message(nil, "exit", nil), true)
+		}
 		cancel()
-		s.Notify("exit", nil)
 	}
 	_ = s.proc.Close()
 }

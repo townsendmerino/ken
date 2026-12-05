@@ -104,17 +104,21 @@ func buildExpr(src []byte) string {
 
 // FindDecls returns every declaration in repo that symbol names, by parsing each .go file whatever its build
 // constraints. Syntax only: it reads every file the same way under any configuration, which is what lets a query find
-// the per-platform twins of a declaration.
+// the per-platform twins of a declaration. repo may be a symlink; a directory that cannot be read is skipped.
 func FindDecls(repo, symbol string) ([]Decl, error) {
 	q, err := parseSymbol(symbol)
 	if err != nil {
 		return nil, err
 	}
 	want := []byte(q.parts[len(q.parts)-1])
+	// a walk does not enter a root that is a symlink; the paths it finds are made relative to what it walked
+	if real, rerr := filepath.EvalSymlinks(repo); rerr == nil {
+		repo = real
+	}
 	var paths []string
 	err = filepath.WalkDir(repo, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return skipUnreadable(path, repo, d, err)
 		}
 		if d.IsDir() {
 			if path != repo && skipDir(d.Name()) {
@@ -160,6 +164,19 @@ func FindDecls(repo, symbol string) ([]Decl, error) {
 		return out[i].Line < out[j].Line
 	})
 	return out, nil
+}
+
+// skipUnreadable is the WalkDir answer to an error at path: the walk fails only when root itself cannot be read; a
+// directory below it that cannot be read (another user's mount, a root-owned build directory) is skipped, as the
+// tree scan skips it, and so is a file that vanished.
+func skipUnreadable(path, root string, d fs.DirEntry, err error) error {
+	if path == root {
+		return err
+	}
+	if d != nil && d.IsDir() {
+		return filepath.SkipDir
+	}
+	return nil
 }
 
 // recvName returns the receiver's type name, through a pointer and type parameters.
@@ -218,7 +235,7 @@ func declsIn(repo, path string, q symbolQuery, want []byte) []Decl {
 		if id == nil || !q.matches(dir, pkg, owner, id.Name) {
 			return
 		}
-		p := fset.Position(id.Pos())
+		p := fset.PositionFor(id.Pos(), false) // the .go file's own line: a //line directive names another file
 		qn := pkg + "." + id.Name
 		if owner != "" {
 			qn = pkg + "." + owner + "." + id.Name

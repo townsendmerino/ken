@@ -300,14 +300,23 @@ func hookSay(rel, body string, findings int, clean bool, o hookOptions) string {
 		"If a later edit of yours fixes them, carry on; otherwise fix them next:\n" + body
 }
 
-func cmdHook(args []string) int {
+// cmdHook runs the hook. Its exit status is always 0: Claude Code takes a hook's status 2 as a decision (it refuses
+// the edit on PreToolUse and holds the turn open on Stop), so a hook that is misconfigured or fails must not exit
+// non-zero. A usage error is printed to standard error, where the person sees it, and a panic is recovered.
+func cmdHook(args []string) (code int) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintf(os.Stderr, "ken hook: %v\n", r)
+			code = 0
+		}
+	}()
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Print(hookUsage)
 		return 0
 	}
 	if args[0] != "check-edit" && args[0] != "stop" {
 		fmt.Fprint(os.Stderr, hookUsage)
-		return 2
+		return 0
 	}
 	stopEvent := args[0] == "stop"
 	o := defaultHookOptions()
@@ -328,7 +337,7 @@ func cmdHook(args []string) int {
 		case "--repo", "--timeout", "--max":
 			if i+1 >= len(args) {
 				fmt.Fprintf(os.Stderr, "ken hook: %s needs a value\n", args[i])
-				return 2
+				return 0
 			}
 			switch args[i] {
 			case "--repo":
@@ -337,21 +346,21 @@ func cmdHook(args []string) int {
 				s, err := strconv.ParseFloat(args[i+1], 64)
 				if err != nil || s <= 0 {
 					fmt.Fprintf(os.Stderr, "ken hook: --timeout %q is not a number of seconds\n", args[i+1])
-					return 2
+					return 0
 				}
 				o.timeout = time.Duration(s * float64(time.Second))
 			default:
 				n, err := strconv.Atoi(args[i+1])
 				if err != nil || n < 0 {
 					fmt.Fprintf(os.Stderr, "ken hook: --max %q is not a count\n", args[i+1])
-					return 2
+					return 0
 				}
 				o.max = n
 			}
 			i++
 		default:
 			fmt.Fprint(os.Stderr, hookUsage)
-			return 2
+			return 0
 		}
 	}
 	// From here on nothing fails the tool call: a hook that exits non-zero would get in the agent's way.

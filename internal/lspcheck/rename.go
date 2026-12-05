@@ -136,6 +136,9 @@ func Rename(ctx context.Context, o Options, repoDir, file string, line int, name
 	if err != nil {
 		return nil, err
 	}
+	// at the deadline the server is stopped, so that a write to one that no longer reads returns
+	stopAtDeadline := context.AfterFunc(rctx, s.Close)
+	defer stopAtDeadline()
 	_, version := s.ServerInfo()
 	if version == "" {
 		version = o.Server.Version
@@ -290,61 +293,75 @@ func changedSpan(a, b []string) (lo, hi int) {
 	return lo, hi
 }
 
+// noNewline tags the last line of a side that has no final newline. A line is the same on both sides only when its
+// text and its newline are, so the tag takes part in the comparison; it is written as the marker git apply and
+// patch expect.
+const noNewline = "\x00no newline at end of file"
+
 // writeUnified writes a unified diff of one file from its lines before (a) and after (b), each as strings.Split
 // gives them. Paths carry the a/ and b/ prefixes git apply expects.
 func writeUnified(w *strings.Builder, file string, a, b []string) {
 	const ctx = 3
 	fmt.Fprintf(w, "--- a/%s\n+++ b/%s\n", file, file)
-	// a trailing newline shows as a last empty element; it is not a line
-	trim := func(s []string) []string {
+	// a trailing newline shows as a last empty element; it is not a line. Without one, the last line is tagged.
+	lines := func(s []string) []string {
 		if n := len(s); n > 0 && s[n-1] == "" {
 			return s[:n-1]
+		} else if n > 0 {
+			s = append(s[:n-1:n-1], s[n-1]+noNewline)
 		}
 		return s
 	}
+	a, b = lines(a), lines(b)
+	line := func(prefix, text string) {
+		text, tagged := strings.CutSuffix(text, noNewline)
+		w.WriteString(prefix + text + "\n")
+		if tagged {
+			w.WriteString("\\ No newline at end of file\n")
+		}
+	}
 	if len(a) != len(b) {
-		a, b = trim(a), trim(b)
 		lo, hi := changedSpan(a, b)
 		bhi := len(b) - (len(a) - hi)
 		from, to := max(lo-ctx, 0), min(hi+ctx, len(a))
 		fmt.Fprintf(w, "@@ -%d,%d +%d,%d @@\n", from+1, to-from, from+1, to-from+(bhi-lo)-(hi-lo))
 		for _, l := range a[from:lo] {
-			w.WriteString(" " + l + "\n")
+			line(" ", l)
 		}
 		for _, l := range a[lo:hi] {
-			w.WriteString("-" + l + "\n")
+			line("-", l)
 		}
 		for _, l := range b[lo:bhi] {
-			w.WriteString("+" + l + "\n")
+			line("+", l)
 		}
 		for _, l := range a[hi:to] {
-			w.WriteString(" " + l + "\n")
+			line(" ", l)
 		}
 		return
 	}
-	lines := diffLines(a, b)
-	n := len(trim(a))
-	for i := 0; i < len(lines); {
-		lo := max(lines[i]-ctx, 1)
+	changed := diffLines(a, b)
+	n := len(a)
+	for i := 0; i < len(changed); {
+		lo := max(changed[i]-ctx, 1)
 		j := i
-		for j+1 < len(lines) && lines[j+1]-lines[j] <= 2*ctx {
+		for j+1 < len(changed) && changed[j+1]-changed[j] <= 2*ctx {
 			j++
 		}
-		hi := min(lines[j]+ctx, n)
+		hi := min(changed[j]+ctx, n)
 		fmt.Fprintf(w, "@@ -%d,%d +%d,%d @@\n", lo, hi-lo+1, lo, hi-lo+1)
 		for l := lo; l <= hi; l++ {
 			if a[l-1] == b[l-1] {
-				w.WriteString(" " + a[l-1] + "\n")
+				line(" ", a[l-1])
 				continue
 			}
 			// a run of changed lines: removals, then additions
 			k := l
 			for k <= hi && a[k-1] != b[k-1] {
-				w.WriteString("-" + a[k-1] + "\n")
+				line("-", a[k-1])
 				k++
 			}
 			for m := l; m < k; m++ {
-				w.WriteString("+" + b[m-1] + "\n")
+				line("+", b[m-1])
 			}
 			l = k - 1
 		}

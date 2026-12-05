@@ -290,6 +290,12 @@ type Index struct {
 	// rerankCfg defaults to (rerankN=50, β=0.25) per M0 amendments.
 	reranker  Reranker
 	rerankCfg rerankerConfig
+
+	// extraCount is how many chunks at the END of chunks are extras a
+	// WatchedIndex unioned in (SetExtraChunks: DB tier-2 schema chunks),
+	// not files. The file corpus is chunks[:len(chunks)-extraCount], and
+	// only that is persisted as a snapshot.
+	extraCount int
 }
 
 // FromFS walks fsys, chunks every indexable file with the named chunker,
@@ -1145,6 +1151,10 @@ func (ix *Index) FindRelated(filePath string, line, k int) ([]Result, error) {
 	if ix.model == nil || ix.flat == nil {
 		return nil, fmt.Errorf("search: FindRelated requires semantic or hybrid mode")
 	}
+	if k <= 0 {
+		return nil, nil
+	}
+	k = min(k, len(ix.chunks))
 	src := ix.ResolveChunk(filePath, line)
 	if src == nil {
 		return nil, nil
@@ -1253,6 +1263,13 @@ func (ix *Index) collectResults(n, k int, at func(i int) (idx int, score float64
 // even compute it there), predicted the transform-#2 identifier expansion (nil
 // for the plain entry points).
 func (ix *Index) searchCore(query string, qVec []float32, predicted []string, k int, mode Mode, alphas AlphaPair, abl RankAblation, allow *ChunkSet) []Result {
+	if k <= 0 {
+		return nil
+	}
+	// No ranking holds more results than chunks; the bound also keeps the
+	// over-fetch arithmetic below (k*candidateOverfetch, k+tombstones) from
+	// overflowing on a huge k.
+	k = min(k, len(ix.chunks))
 	overFetch := k
 	if allow == nil { // a scope's set already leaves tombstones out
 		overFetch += ix.tombstoneCount()
@@ -1301,6 +1318,11 @@ func (ix *Index) rerankFused(query string, f fusedArms, fetch int, predicted []s
 // reranker/flat/model are all non-nil. t0 is the entry timestamp for TotalWall.
 func (ix *Index) searchRerankTelemetryCore(query string, qVec []float32, predicted []string, k int, t0 time.Time, allow *ChunkSet) ([]Result, Mode, Telemetry) {
 	tel := Telemetry{}
+	if k <= 0 {
+		tel.TotalWall = time.Since(t0)
+		return nil, ModeHybridRerank, tel
+	}
+	k = min(k, len(ix.chunks))
 
 	// Stage 1: hybrid retrieval (instrumented).
 	fetch := max(ix.rerankCfg.rerankN, k)

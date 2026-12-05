@@ -174,11 +174,13 @@ func splitPosn(posn string) (string, int) {
 }
 
 // vetEdit returns what go vet would report under bc once patch is applied that it does not report now, for the
-// packages that hold the patched files. old holds the files' present contents (absent for a file the edit creates).
+// packages that hold the patched files. old holds the files' present contents (absent for a file the edit creates),
+// and movedFrom maps a file a move creates to the file it was, so that what vet says of the file now is matched
+// with what it says of it under its new name.
 //
 // The edited tree is vetted first, and the tree as it is only when that reports something: an edit that leaves vet
 // quiet, the usual case, costs one run.
-func (r *Runner) vetEdit(ctx context.Context, bc BuildConfig, patch, old map[string][]byte) ([]vetFinding, error) {
+func (r *Runner) vetEdit(ctx context.Context, bc BuildConfig, patch, old map[string][]byte, movedFrom map[string]string) ([]vetFinding, error) {
 	var dirs, present []string
 	seen := map[string]bool{}
 	for abs, src := range patch {
@@ -219,7 +221,14 @@ func (r *Runner) vetEdit(ctx context.Context, bc BuildConfig, patch, old map[str
 	}
 	type loose struct{ file, analyzer, msg string }
 	there, thereLoose := map[exact]int{}, map[loose]int{}
+	movedTo := map[string]string{}
+	for to, from := range movedFrom {
+		movedTo[from] = to
+	}
 	for _, f := range before {
+		if to, ok := movedTo[f.file]; ok {
+			f.file = to
+		}
 		if _, edited := patch[f.file]; edited {
 			thereLoose[loose{f.file, f.analyzer, f.msg}]++ // its line may have moved
 		} else {

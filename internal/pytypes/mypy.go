@@ -46,8 +46,9 @@ func realExec(ctx context.Context, dir string, env, argv []string) ([]byte, []by
 // mypyLine is one line of mypy's report: path:line[:column]: severity: message.
 var mypyLine = regexp.MustCompile(`^(.+?):(\d+)(?::\d+)?: (error|note|warning): (.*)$`)
 
-// mypyChecked is the count in the summary line of a run that checked everything.
-var mypyChecked = regexp.MustCompile(`\(?checked (\d+) source files?\)?`)
+// mypyChecked is the count in the summary line of a run that checked everything: "Found 2 errors in 1 file (checked
+// 3 source files)" or, with no error, "Success: no issues found in 3 source files".
+var mypyChecked = regexp.MustCompile(`(?:checked|found in) (\d+) source files?`)
 
 // mypyRun is what one run of mypy reported.
 type mypyRun struct {

@@ -290,8 +290,13 @@ func compileRule(pat string) (rule, bool) {
 			b.WriteByte(c)
 		}
 	}
-	// Matching a path also ignores everything beneath it (dir contents).
-	b.WriteString("(?:/.*)?$")
+	// A rule matches the path itself, as git's does. What lies beneath an
+	// ignored directory is excluded by the directory prune (WalkFS skips the
+	// directory; Matcher checks each ancestor), not by the rule matching the
+	// descendant: a rule that also matched descendants would let a negated
+	// directory rule ("!/src") re-include every file under it, undoing an
+	// earlier "*.log" for src/a.log, which git still ignores.
+	b.WriteString("$")
 	re, err := regexp.Compile(b.String())
 	if err != nil {
 		return r, false

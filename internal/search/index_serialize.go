@@ -65,6 +65,7 @@ import (
 	"io"
 	"io/fs"
 	"math"
+	"strings"
 
 	"github.com/townsendmerino/aikit/chunk"
 	"github.com/townsendmerino/aikit/embed"
@@ -595,9 +596,48 @@ func deserializeIndex(data []byte, opts LoadOptions) (*Index, error) {
 // the drift reconcile both go through here). Runs the identical CRC / format /
 // config validation as LoadSerializedIndex; the model is validated (required
 // for non-BM25) but returned to the caller via LoadOptions, not here.
+//
+// The result is a FILE corpus, so database chunks (File "db://…") are
+// dropped: their source re-injects them as extras on every boot, and a
+// snapshot written before SnapshotBytes left extras out can hold them.
+// Seeded into the file corpus they would be served twice and never
+// tombstoned.
 func LoadSerializedCorpus(data []byte, opts LoadOptions) ([]chunk.Chunk, [][]float32, error) {
 	chunks, vecs, _, _, err := deserializeCorpus(data, opts)
-	return chunks, vecs, err
+	if err != nil {
+		return chunks, vecs, err
+	}
+	chunks, vecs = dropDBChunks(chunks, vecs)
+	return chunks, vecs, nil
+}
+
+// dropDBChunks removes database chunks and their parallel vectors (vecs may
+// be nil). Returns the inputs unchanged when there are none.
+func dropDBChunks(chunks []chunk.Chunk, vecs [][]float32) ([]chunk.Chunk, [][]float32) {
+	n := 0
+	for _, c := range chunks {
+		if strings.HasPrefix(c.File, dbChunkPrefix) {
+			n++
+		}
+	}
+	if n == 0 {
+		return chunks, vecs
+	}
+	keptC := make([]chunk.Chunk, 0, len(chunks)-n)
+	var keptV [][]float32
+	if vecs != nil {
+		keptV = make([][]float32, 0, len(chunks)-n)
+	}
+	for i, c := range chunks {
+		if strings.HasPrefix(c.File, dbChunkPrefix) {
+			continue
+		}
+		keptC = append(keptC, c)
+		if vecs != nil {
+			keptV = append(keptV, vecs[i])
+		}
+	}
+	return keptC, keptV
 }
 
 // deserializeChunks reads the chunks section. expectedN guards against

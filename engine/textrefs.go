@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -64,7 +63,9 @@ func (w *Workspace) TextRefs(ctx context.Context, relPath string) ([]TextRef, er
 			continue
 		}
 		if strings.HasSuffix(f, ".go") {
-			out = append(out, goTextRefs(w.root, f, target, hit)...)
+			if src, err := w.readCorpusFile(f); err == nil {
+				out = append(out, goTextRefs(src, f, target, hit)...)
+			}
 			continue
 		}
 		have := map[int]bool{}
@@ -104,12 +105,8 @@ type chunkText struct {
 	text  string
 }
 
-// goTextRefs parses one Go file and returns its matching string literals and embed patterns.
-func goTextRefs(root, rel, target string, hit func(string) bool) []TextRef {
-	src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
-	if err != nil {
-		return nil
-	}
+// goTextRefs parses one Go file's source and returns its matching string literals and embed patterns.
+func goTextRefs(src []byte, rel, target string, hit func(string) bool) []TextRef {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, rel, src, parser.ParseComments|parser.SkipObjectResolution)
 	if f == nil {

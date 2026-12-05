@@ -41,6 +41,7 @@ type pooled struct {
 	busy     int           // requests holding or waiting for it
 	ready    chan struct{} // closed when the server has started, or failed to
 	startErr error
+	unkept   bool // started after Close: the pool does not hold it, and release stops it
 }
 
 // NewPool returns a pool of at most max servers (>= 1), each stopped after idle without a request (<= 0 means 5
@@ -223,6 +224,8 @@ func (p *Pool) acquire(ctx context.Context, r *Runner, bc BuildConfig, start fun
 		}
 		pc.s = s
 		p.starts++
+		// Close ran while the server started: it is used for this request and stopped after it, not kept
+		pc.unkept = p.closed
 		close(pc.ready)
 		p.mu.Unlock()
 		return pc, nil
@@ -234,8 +237,12 @@ func (p *Pool) release(pc *pooled) {
 	pc.busy--
 	pc.s.lastUsed = time.Now()
 	pc.s.requests++
+	stop := pc.unkept && pc.busy == 0
 	p.armReaper()
 	p.mu.Unlock()
+	if stop {
+		pc.s.close()
+	}
 }
 
 // armReaper schedules the next idle sweep. p.mu is held.

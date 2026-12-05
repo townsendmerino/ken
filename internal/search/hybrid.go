@@ -62,7 +62,14 @@ func hybridRankFused(f fusedArms, query string, chunks []chunk.Chunk, topK int, 
 	if !abl.NoCoherenceBoost {
 		boostMultiChunkFiles(combined, chunks)
 	}
-	applyQueryBoostInPlace(combined, query, chunks, predicted)
+	if f.allow == nil {
+		applyQueryBoostInPlace(combined, query, chunks, predicted)
+	} else if len(combined) > 0 {
+		// Scoped: the definition boosts inject non-candidate chunks found by
+		// scanning the corpus; scan only the scope, so nothing outside it
+		// enters the ranking.
+		applyQueryBoostWithMax(combined, maxScore(combined), query, chunks, predicted, f.allow.indices())
+	}
 	return rerankTopK(combined, chunks, topK, f.alpha < 1.0, abl.saturationThreshold(), abl.saturationDecay())
 }
 
@@ -75,6 +82,7 @@ type fusedArms struct {
 	semOrder []int // dense arm, best first
 	bmOrder  []int // BM25 arm (score > 0 only), best first
 	combined map[int]float64
+	allow    *ChunkSet // the scope the arms ran over; nil = every chunk
 }
 
 // fuseArms runs the semantic and BM25 arms at depth topK*candidateOverfetch
@@ -142,5 +150,5 @@ func runArms(
 			bmOrder = append(bmOrder, r.Doc)
 		}
 	}
-	return fusedArms{alpha: alpha, semOrder: semOrder, bmOrder: bmOrder}
+	return fusedArms{alpha: alpha, semOrder: semOrder, bmOrder: bmOrder, allow: allow}
 }

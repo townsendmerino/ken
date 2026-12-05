@@ -260,18 +260,44 @@ func (w *WatchedIndex) SnapshotBytes() ([]byte, error) {
 	// ix.Mode() is also the correct value — it matches the very chunks/vecs
 	// being serialized (a staged pre-warm snapshot is BM25 + vector-less
 	// together). w.chunkerName is set once at construction and never mutated.
+	//
+	// Only the file corpus is persisted: extras (SetExtraChunks — the DB
+	// tier-2 chunks) are re-injected by their source on every boot, and a
+	// snapshot is seeded into the FILE corpus, where nothing would ever
+	// tombstone them. They are the published index's last extraCount
+	// chunks (buildUnionedIndexLocked puts files first), with the same rows.
+	chunks := ix.Chunks()
+	nFiles := len(chunks) - ix.extraCount
+	files := chunks[:nFiles]
 	if ix.Mode() != ModeBM25 && ix.vecs == nil {
-		if ds, ok := ix.flat.(denseStore); ok {
-			return serializeIndexFromStore(ix.Chunks(), ds, ix.Mode(), w.chunkerName)
+		var ds denseStore
+		if s, ok := ix.flat.(denseStore); ok {
+			ds = s
+		} else if af, ok := ix.flat.(*ann.Flat); ok && af != nil {
+			ds = newFlatStore(af)
 		}
-		if af, ok := ix.flat.(*ann.Flat); ok && af != nil {
-			return serializeIndexFromStore(ix.Chunks(), newFlatStore(af), ix.Mode(), w.chunkerName)
+		if ds != nil {
+			if ix.extraCount == 0 {
+				return serializeIndexFromStore(files, ds, ix.Mode(), w.chunkerName)
+			}
+			if ds.Len() != len(chunks) {
+				return nil, fmt.Errorf("search: SnapshotBytes: dense store count %d != chunk count %d", ds.Len(), len(chunks))
+			}
+			var embedDim uint32
+			if nFiles > 0 {
+				embedDim = uint32(ds.Dim())
+			}
+			return serializeIndexWithRows(files, ix.Mode(), w.chunkerName, embedDim, ds.WriteRowF32)
 		}
-		if len(ix.Chunks()) > 0 {
+		if len(chunks) > 0 {
 			return nil, fmt.Errorf("search: SnapshotBytes: published index has no dense store in mode %v", ix.Mode())
 		}
 	}
-	return serializeIndex(ix.Chunks(), ix.Vecs(), ix.Mode(), w.chunkerName)
+	vecs := ix.Vecs()
+	if vecs != nil {
+		vecs = vecs[:nFiles]
+	}
+	return serializeIndex(files, vecs, ix.Mode(), w.chunkerName)
 }
 
 // matcherOptions is the walk limits with Root set, for the watch path's
