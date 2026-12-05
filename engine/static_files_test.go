@@ -24,7 +24,7 @@ func TestOpenFS_ReadsCorpusNotWorkingDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ws.Close()
+	defer func() { _ = ws.Close() }()
 
 	cwd := t.TempDir()
 	for rel, body := range map[string]string{

@@ -52,7 +52,7 @@ func TestSnapshot_ExtrasNotPersisted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer wi.Close()
+			defer func() { _ = wi.Close() }()
 			wi.SetExtraChunks(dbExtra)
 			if err := WriteSnapshot(root, wi, "key"); err != nil {
 				t.Fatal(err)
@@ -96,7 +96,7 @@ func TestSnapshot_ExtrasNotPersisted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer wi2.Close()
+			defer func() { _ = wi2.Close() }()
 			wi2.SetExtraChunks(dbExtra)
 			if n := countDB(wi2.Search("zzqq", 10)); n != 1 {
 				t.Fatalf("after a snapshot round trip the DB chunk is served %d times, want 1", n)
@@ -148,7 +148,7 @@ func TestSnapshot_StampedBeforeReadShowsLaterEditAsDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer wi.Close()
+	defer func() { _ = wi.Close() }()
 	// The edit lands after the build read a.go, before the snapshot is written.
 	writeFiles(t, root, map[string]string{"a.go": "package a\n\nfunc A() {}\n\nfunc Zzqq() {}\n"})
 	if err := WriteSnapshotStamped(root, wi, stamps); err != nil {
