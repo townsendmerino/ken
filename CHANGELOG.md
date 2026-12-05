@@ -19,6 +19,32 @@ pre-built binaries.
 
 - **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
 
+### Fixed
+
+- **The `outline` tool no longer says whether a file outside the repository exists.** Given a path such as
+  `../secret.txt` that matched no indexed file, it looked the path up on disk to explain the miss and answered
+  "exists but is not in the structural index" for an existing file, so a client could test for any file the
+  server could see, outside the repository and outside `KEN_MCP_ALLOWED_REPO_ROOTS`. No file contents were read.
+  A path that leaves the repository, or is absolute, is no longer looked up.
+- **`outline` lists every indexed method.** It listed a method only when the extractor also attached it to its class,
+  so every Ruby method, Rust `impl` methods, C++ methods defined outside their class (`void Widget::draw()`; such a
+  `.cpp` file's outline was empty), Swift `extension` methods and Java enum methods were missing. A method whose class
+  is declared in another file is listed under that class's name with no lines, as Go methods already were.
+- **C and C++: only a struct, class or union with a body is a definition.** A use of the type (`struct point q;`,
+  `static struct ops x = {…};`, a parameter) and a forward declaration (`class Widget;`) were indexed as definitions,
+  so `definition`, `outline`, `symbols` and `SymbolAt` listed every file that used a struct. A typedef'd anonymous
+  struct (`typedef struct { … } point_t;`) is now a definition under the typedef's name.
+- **Dart functions span their bodies, and their calls name the caller.** A Dart function's span covered its signature
+  only, so `Callees` found nothing, `SymbolAt` missed every line of a body and `definition` reported a one-line end;
+  every Dart call showed in `callers` as file scope.
+- **Go type aliases (`type A = B`) are definitions.**
+- **Rust: a grouped `use a::b::{X}` no longer records `b` as an imported name** in `references`.
+- **The tests `go_check_edit` names qualify a Go function with its package clause**, not its
+  directory's name. A function in `package main`, an external test package, or any package not named after its
+  directory was reported as called by no test.
+
+None of these changes the enrichment label, so search ranking is unchanged.
+
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 
 ### Changed
