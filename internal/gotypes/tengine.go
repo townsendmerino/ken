@@ -195,12 +195,22 @@ func (p *program) holdsDir(dir string) bool {
 	return false
 }
 
-// positionsText renders positions as the "path:line:col" lines the reply parser reads. A position in a generated
-// file that carries //line directives (cgo) is reported where the directive says.
+// filePosition is where a hit is reported. A //line directive that names a .go file is followed: cgo's generated
+// files name the user's file that way. One that names anything else (goyacc's name the grammar and its own driver)
+// is not, and the hit stays at its line in the .go file it is in.
+func filePosition(fset *token.FileSet, pos token.Pos) token.Position {
+	if at := fset.Position(pos); strings.HasSuffix(at.Filename, ".go") {
+		return at
+	}
+	return fset.PositionFor(pos, false)
+}
+
+// positionsText renders positions as the "path:line:col" lines the reply parser reads, each where filePosition puts
+// it.
 func (p *program) positionsText(hits []token.Pos) []byte {
 	var b bytes.Buffer
 	for _, pos := range hits {
-		at := p.fset.Position(pos)
+		at := filePosition(p.fset, pos)
 		if !strings.HasSuffix(at.Filename, ".go") {
 			continue
 		}
@@ -214,7 +224,7 @@ func (p *program) positionsText(hits []token.Pos) []byte {
 func (p *program) labelledText(hits []refHit) []byte {
 	var b bytes.Buffer
 	for _, h := range hits {
-		at := p.fset.Position(h.pos)
+		at := filePosition(p.fset, h.pos)
 		if !strings.HasSuffix(at.Filename, ".go") {
 			continue
 		}

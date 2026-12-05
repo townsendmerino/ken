@@ -143,3 +143,34 @@ func TestEditCheck_namesTheTestsToRun(t *testing.T) {
 		t.Errorf("json lacks the check or the tests: %s", js)
 	}
 }
+
+// The edit check qualifies a Go function with its file's package clause, not
+// its directory's name: a function in package main, under cmd/tool, is
+// main.Helper, and the test that calls it is found.
+func TestEditCheck_qualifiesGoFunctionsByPackageClause(t *testing.T) {
+	root := writeTSRepo(t, map[string]string{
+		"go.mod":                "module example.com/tt\n\ngo 1.21\n",
+		"cmd/tool/main.go":      "package main\n\nfunc Helper(n int) int {\n\treturn n + 1\n}\n\nfunc main() { Helper(1) }\n",
+		"cmd/tool/main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestHelper(t *testing.T) {\n\tif Helper(1) != 2 {\n\t\tt.Fail()\n\t}\n}\n",
+	})
+	ix, err := search.NewWatchedIndex(root, search.ModeBM25, "regex", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ix.Close() })
+	sx, err := structural.Build(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := NewCache(2, func(context.Context, string) (*RepoBundle, func(), error) {
+		return &RepoBundle{Index: ix, StructuralBuilder: func(context.Context) (*structural.Index, error) { return sx, nil }}, nil, nil
+	})
+	t.Cleanup(cache.Close)
+	got := testsForEdit(context.Background(), &Config{Cache: cache, DefaultRepo: root}, "", root, []editSpot{{"cmd/tool/main.go", "return n + 1"}})
+	if got == nil || strings.Join(got.Symbols, " ") != "main.Helper" || got.Tests != 1 || len(got.Uncovered) != 0 {
+		t.Fatalf("tests for an edit in Helper = %+v; TestHelper calls it", got)
+	}
+	if want := "go test -run '^(TestHelper)$' ./cmd/tool"; len(got.Commands) != 1 || got.Commands[0] != want {
+		t.Errorf("commands = %q, want %q", got.Commands, want)
+	}
+}

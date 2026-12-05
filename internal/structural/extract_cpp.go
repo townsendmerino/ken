@@ -86,15 +86,30 @@ func walkCpp(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, encl
 			recurseChildrenCpp(src, body, lang, fn.EnclosingClass, sym, fs)
 		}
 	case "class_specifier", "struct_specifier", "union_specifier":
+		// Only a specifier with a body defines the type. Without one it
+		// names a type declared elsewhere — `struct point q;`, `static
+		// struct ops x = {…};`, a parameter, a forward `class Widget;` —
+		// and is not a definition.
+		body := n.ChildByFieldName("body", lang)
+		if body == nil {
+			return
+		}
 		cls := extractCppClass(src, n, lang)
 		if cls.Name != "" {
 			cls.fillSpan(n)
 			fs.Classes = append(fs.Classes, cls)
 		}
-		body := n.ChildByFieldName("body", lang)
-		if body != nil {
-			recurseChildrenCpp(src, body, lang, cls.Name, enclosingSymbol, fs)
+		recurseChildrenCpp(src, body, lang, cls.Name, enclosingSymbol, fs)
+	case "type_definition":
+		// `typedef struct { … } point;`: the struct has no name of its
+		// own, so the typedef's is the type's name. Its members are walked
+		// as before, outside any class.
+		if name := cppTypedefAnonName(src, n, lang); name != "" {
+			cls := ClassDef{Name: name}
+			cls.fillSpan(n)
+			fs.Classes = append(fs.Classes, cls)
 		}
+		recurseChildrenCpp(src, n, lang, enclosingClass, enclosingSymbol, fs)
 	case "namespace_definition":
 		// Recurse without changing enclosingClass.
 		body := n.ChildByFieldName("body", lang)
@@ -169,13 +184,24 @@ func extractCppFunc(src []byte, n *gotreesitter.Node, lang *gotreesitter.Languag
 		case "identifier", "field_identifier":
 			fn.Name = nodeText(src, inner)
 		case "qualified_identifier":
-			// Out-of-line method def. Scope = class name; the
-			// `name` field is the method identifier.
-			if scope := inner.ChildByFieldName("scope", lang); scope != nil {
-				recvType = cppScopeLeaf(src, scope, lang)
-			}
-			if name := inner.ChildByFieldName("name", lang); name != nil {
-				fn.Name = nodeText(src, name)
+			// Out-of-line method def. `ns::Widget::draw` nests to the
+			// right: qualified_identifier(scope ns, name
+			// qualified_identifier(scope Widget, name draw)). The class
+			// is the innermost scope; the method is its name.
+			q := inner
+			for {
+				if scope := q.ChildByFieldName("scope", lang); scope != nil {
+					recvType = cppScopeLeaf(src, scope, lang)
+				}
+				name := q.ChildByFieldName("name", lang)
+				if name != nil && name.Type(lang) == "qualified_identifier" {
+					q = name
+					continue
+				}
+				if name != nil {
+					fn.Name = nodeText(src, name)
+				}
+				break
 			}
 		case "destructor_name":
 			// `~Foo` — destructor; record as `~Foo`. Useful so
@@ -194,6 +220,28 @@ func extractCppFunc(src []byte, n *gotreesitter.Node, lang *gotreesitter.Languag
 // cppUnwrapDeclarator drills past wrappers (pointer_declarator,
 // reference_declarator, etc.) to the inner function_declarator. If
 // the input is already a function_declarator it's returned as-is.
+// cppTypedefAnonName returns the typedef name of a type_definition whose
+// type is a class, struct or union with a body and no name of its own
+// (`typedef struct { … } point;`), else "".
+func cppTypedefAnonName(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language) string {
+	t := n.ChildByFieldName("type", lang)
+	if t == nil {
+		return ""
+	}
+	switch t.Type(lang) {
+	case "class_specifier", "struct_specifier", "union_specifier":
+	default:
+		return ""
+	}
+	if t.ChildByFieldName("body", lang) == nil || t.ChildByFieldName("name", lang) != nil {
+		return ""
+	}
+	if d := n.ChildByFieldName("declarator", lang); d != nil && d.Type(lang) == "type_identifier" {
+		return nodeText(src, d)
+	}
+	return ""
+}
+
 func cppUnwrapDeclarator(n *gotreesitter.Node, lang *gotreesitter.Language) *gotreesitter.Node {
 	for n != nil {
 		switch n.Type(lang) {
@@ -348,6 +396,9 @@ func cppScopeLeaf(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language)
 	switch n.Type(lang) {
 	case "namespace_identifier", "type_identifier", "identifier":
 		return nodeText(src, n)
+	case "template_type":
+		// `Foo<T>::bar` — the class is the template's name.
+		return cppScopeLeaf(src, n.ChildByFieldName("name", lang), lang)
 	case "qualified_identifier":
 		// Nested scope `A::B::method` — recurse on the name
 		// field (the rightmost component below this scope).

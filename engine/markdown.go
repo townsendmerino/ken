@@ -30,8 +30,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
 
 	"github.com/townsendmerino/aikit/chunk/markdown"
 )
@@ -419,14 +418,24 @@ func parseMdSections(source []byte) []Section {
 	return out
 }
 
-// sectionsFromDisk reads relPath (repo-relative, under w.root) and parses
-// its markdown sections.
+// sectionsFromDisk reads relPath (repo-relative) from the Workspace's corpus
+// and parses its markdown sections.
 func (w *Workspace) sectionsFromDisk(relPath string) ([]Section, error) {
-	data, err := os.ReadFile(filepath.Join(w.root, relPath))
+	data, err := w.readCorpusFile(relPath)
 	if err != nil {
 		return nil, fmt.Errorf("engine: read %s: %w", relPath, err)
 	}
 	return parseMdSections(data), nil
+}
+
+// readCorpusFile reads a repo-relative, slash-separated path from the corpus
+// the Workspace indexes (see Workspace.files), never from the process's
+// working directory.
+func (w *Workspace) readCorpusFile(rel string) ([]byte, error) {
+	if w.files == nil {
+		return nil, fmt.Errorf("engine: no file source for %s", rel)
+	}
+	return fs.ReadFile(w.files, rel)
 }
 
 // Sections returns the ordered markdown sections of path, a repo-relative

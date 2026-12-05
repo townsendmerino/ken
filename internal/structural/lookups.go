@@ -465,6 +465,16 @@ type OutlineEntry struct {
 // extractor populated fs.Functions / fs.Classes). Methods appear
 // after their containing class in the order the extractor saw
 // them.
+//
+// A method is listed once for every method FuncDef in fs.Functions,
+// whether or not the extractor also put it in its ClassDef.Methods:
+// Ruby classes, Rust impl blocks, C++ methods defined outside their
+// class, Swift extensions and Java enum bodies record the method only
+// in fs.Functions. Such a method goes under the class of its name whose
+// span contains it, else the first class of that name in the file; when
+// the file declares no class of that name (`impl Foo` or `void
+// Foo::bar()` with Foo declared elsewhere), it goes under a class entry
+// with no span, as Go methods of a type declared in another file do.
 func (ix *Index) Outline(filePath string) []OutlineEntry {
 	fs := ix.files[filePath]
 	if fs == nil {
@@ -488,8 +498,46 @@ func (ix *Index) Outline(filePath string) []OutlineEntry {
 			DocLine:   fn.DocLine,
 		})
 	}
-	spans := methodSpans(fs)
-	for _, cls := range fs.Classes {
+
+	// Pair each class's ClassDef.Methods with method FuncDefs (the k-th
+	// method of a name in a class ↔ the k-th such FuncDef), marking the
+	// FuncDefs used; the rest are placed after.
+	q := methodQueue(fs)
+	used := make([]bool, len(fs.Functions))
+	listed := make([][]OutlineEntry, len(fs.Classes))
+	for ci, cls := range fs.Classes {
+		for _, m := range cls.Methods {
+			sp := funcSpan(m)
+			if i := q.next(cls.Name, m.Name); i >= 0 {
+				used[i] = true
+				sp = funcSpan(fs.Functions[i])
+			}
+			listed[ci] = append(listed[ci], methodEntry(cls.Name, m, sp))
+		}
+	}
+	type orphanClass struct {
+		name    string
+		entries []OutlineEntry
+	}
+	var orphans []orphanClass
+	for i, fn := range fs.Functions {
+		if !fn.IsMethod || used[i] || fn.EnclosingClass == "" {
+			continue // a method with no class name has nothing to go under
+		}
+		e := methodEntry(fn.EnclosingClass, fn, funcSpan(fn))
+		if ci := methodHome(fs, fn); ci >= 0 {
+			listed[ci] = append(listed[ci], e)
+			continue
+		}
+		j := slices.IndexFunc(orphans, func(o orphanClass) bool { return o.name == fn.EnclosingClass })
+		if j < 0 {
+			orphans = append(orphans, orphanClass{name: fn.EnclosingClass})
+			j = len(orphans) - 1
+		}
+		orphans[j].entries = append(orphans[j].entries, e)
+	}
+
+	for ci, cls := range fs.Classes {
 		out = append(out, OutlineEntry{
 			Name:      cls.Name,
 			Kind:      DefinitionKindClass,
@@ -497,23 +545,45 @@ func (ix *Index) Outline(filePath string) []OutlineEntry {
 			EndLine:   cls.EndLine,
 			DocLine:   cls.DocLine,
 		})
-		for _, m := range cls.Methods {
-			sp := spans.next(cls.Name, m.Name)
-			if sp.start == 0 {
-				sp = funcSpan(m)
-			}
-			out = append(out, OutlineEntry{
-				Name:      m.Name,
-				Kind:      DefinitionKindFunction,
-				Container: cls.Name,
-				Params:    m.Params,
-				StartLine: sp.start,
-				EndLine:   sp.end,
-				DocLine:   sp.doc,
-			})
-		}
+		out = append(out, listed[ci]...)
+	}
+	for _, o := range orphans {
+		out = append(out, OutlineEntry{Name: o.name, Kind: DefinitionKindClass})
+		out = append(out, o.entries...)
 	}
 	return out
+}
+
+// methodEntry is the outline entry of method m of class, with lines sp.
+func methodEntry(class string, m FuncDef, sp span) OutlineEntry {
+	return OutlineEntry{
+		Name:      m.Name,
+		Kind:      DefinitionKindFunction,
+		Container: class,
+		Params:    m.Params,
+		StartLine: sp.start,
+		EndLine:   sp.end,
+		DocLine:   sp.doc,
+	}
+}
+
+// methodHome returns the index in fs.Classes of the class method fn is
+// listed under: the class named fn.EnclosingClass whose span contains fn,
+// else the first class of that name; -1 when the file has none.
+func methodHome(fs *FileStruct, fn FuncDef) int {
+	first := -1
+	for i, c := range fs.Classes {
+		if c.Name != fn.EnclosingClass {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		if c.StartLine > 0 && fn.StartLine >= c.StartLine && fn.EndLine <= c.EndLine {
+			return i
+		}
+	}
+	return first
 }
 
 // SymbolSpan is one indexed symbol and its lines, as SymbolsAt returns it.
@@ -592,31 +662,31 @@ func kindOrder(k DefinitionKind) int {
 	}
 }
 
-// methodSpanQueue hands out the spans of a file's methods, keyed by
-// (class, method name), in the order fs.Functions recorded them. Most
-// extractors build ClassDef.Methods with a separate pass that records no
-// span, while the FuncDef in fs.Functions carries it; matching the k-th
-// method of a name in a class to the k-th such FuncDef recovers it, and
-// keeps overloads (Java, C#, C++) apart.
-type methodSpanQueue map[[2]string][]span
+// methodQueueT hands out a file's method FuncDefs, as indexes into
+// fs.Functions keyed by (class, method name), in the order fs.Functions
+// recorded them. Most extractors build ClassDef.Methods with a separate
+// pass that records no span, while the FuncDef in fs.Functions carries
+// it; matching the k-th method of a name in a class to the k-th such
+// FuncDef recovers it, and keeps overloads (Java, C#, C++) apart.
+type methodQueueT map[[2]string][]int
 
-func methodSpans(fs *FileStruct) methodSpanQueue {
-	q := methodSpanQueue{}
-	for _, fn := range fs.Functions {
+func methodQueue(fs *FileStruct) methodQueueT {
+	q := methodQueueT{}
+	for i, fn := range fs.Functions {
 		if fn.IsMethod {
 			k := [2]string{fn.EnclosingClass, fn.Name}
-			q[k] = append(q[k], funcSpan(fn))
+			q[k] = append(q[k], i)
 		}
 	}
 	return q
 }
 
-// next pops the next recorded span for (class, name), or the zero span.
-func (q methodSpanQueue) next(class, name string) span {
+// next pops the next FuncDef index for (class, name), or -1.
+func (q methodQueueT) next(class, name string) int {
 	k := [2]string{class, name}
 	s := q[k]
 	if len(s) == 0 {
-		return span{}
+		return -1
 	}
 	q[k] = s[1:]
 	return s[0]

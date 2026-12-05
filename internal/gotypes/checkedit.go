@@ -385,7 +385,8 @@ func (r *Runner) CheckEdit(ctx context.Context, edits []FileEdit) (*EditCheck, e
 		line int
 		msg  string
 	}
-	merge := func(pick func(*editDiff) []verifyConflict) []EditFinding {
+	// before says the findings' offsets are in the files as they are now, not as the edit leaves them.
+	merge := func(pick func(*editDiff) []verifyConflict, before bool) []EditFinding {
 		under := map[key][]string{}
 		var order []key
 		for _, j := range jobs {
@@ -402,6 +403,9 @@ func (r *Runner) CheckEdit(ctx context.Context, edits []FileEdit) (*EditCheck, e
 							rel = c.file
 						}
 						src := patch[c.file]
+						if before {
+							src = old[c.file]
+						}
 						if src == nil {
 							src, _ = os.ReadFile(c.file)
 						}
@@ -436,9 +440,9 @@ func (r *Runner) CheckEdit(ctx context.Context, edits []FileEdit) (*EditCheck, e
 		}
 		return out
 	}
-	res.Errors = merge(func(d *editDiff) []verifyConflict { return d.errs })
-	res.Moved = merge(func(d *editDiff) []verifyConflict { return d.moved })
-	res.Existing = merge(func(d *editDiff) []verifyConflict { return d.existing })
+	res.Errors = merge(func(d *editDiff) []verifyConflict { return d.errs }, false)
+	res.Moved = merge(func(d *editDiff) []verifyConflict { return d.moved }, false)
+	res.Existing = merge(func(d *editDiff) []verifyConflict { return d.existing }, true)
 	api := map[string]bool{}
 	checkedAny, failed := false, false
 	for _, j := range jobs {
@@ -493,7 +497,7 @@ func (r *Runner) CheckEdit(ctx context.Context, edits []FileEdit) (*EditCheck, e
 				continue
 			}
 			bc := r.Config.Configs[j.ci]
-			fs, err := r.vetEdit(ctx, bc, patch, old)
+			fs, err := r.vetEdit(ctx, bc, patch, old, movedFrom)
 			if err != nil {
 				res.Vetted = false
 				if res.VetNote == "" {

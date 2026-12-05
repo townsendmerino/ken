@@ -108,7 +108,8 @@ func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 			if c == nil {
 				continue
 			}
-			if c.Type(lang) == "type_spec" {
+			// type_alias is `type A = B` (also inside a grouped `type ( … )`).
+			if t := c.Type(lang); t == "type_spec" || t == "type_alias" {
 				if cls := extractGoType(src, c, lang); cls.Name != "" {
 					cls.fillSpan(c)
 					cls.DocLine = goDocLine(src, c)
@@ -275,26 +276,25 @@ func goReceiverType(src []byte, methodNode *gotreesitter.Node, lang *gotreesitte
 		if typ == nil {
 			continue
 		}
-		switch typ.Type(lang) {
-		case "type_identifier":
-			return nodeText(src, typ)
-		case "pointer_type":
-			// pointer_type wraps the inner type_identifier.
-			ic := typ.NamedChildCount()
-			for j := range ic {
-				inner := typ.NamedChild(j)
-				if inner != nil && inner.Type(lang) == "type_identifier" {
-					return nodeText(src, inner)
-				}
-			}
-		case "generic_type":
-			// Generic receiver: `func (s *Stack[T]) Push(...)`
-			// inner is a type_identifier for the base type.
-			ic := typ.NamedChildCount()
-			for j := range ic {
-				inner := typ.NamedChild(j)
-				if inner != nil && inner.Type(lang) == "type_identifier" {
-					return nodeText(src, inner)
+		if name := goReceiverBaseName(src, typ, lang); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// goReceiverBaseName returns the type name a receiver type is written
+// with: T, *T, T[K], *T[K] (a pointer to a generic type is a pointer_type
+// around a generic_type) and parenthesised forms.
+func goReceiverBaseName(src []byte, typ *gotreesitter.Node, lang *gotreesitter.Language) string {
+	switch typ.Type(lang) {
+	case "type_identifier":
+		return nodeText(src, typ)
+	case "pointer_type", "generic_type", "parenthesized_type":
+		for j := range typ.NamedChildCount() {
+			if inner := typ.NamedChild(j); inner != nil {
+				if name := goReceiverBaseName(src, inner, lang); name != "" {
+					return name
 				}
 			}
 		}

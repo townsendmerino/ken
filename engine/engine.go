@@ -35,6 +35,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -207,7 +208,12 @@ type Workspace struct {
 	// first built, which ReplaceExtraChunks rebuilds from.
 	staticBase *search.Index
 
-	root     string
+	root string
+	// files is where corpus files are read back from (markdown sections and
+	// heading paths, TextRefs' Go parse): os.DirFS(root) for an on-disk
+	// Workspace, the corpus fs.FS for OpenFS, nil when there is no source
+	// (a wrapped index with no root). Read through readCorpusFile.
+	files    fs.FS
 	mode     search.Mode
 	chunker  string
 	modelDir string
@@ -328,6 +334,7 @@ func Open(ctx context.Context, root string, opts Options) (*Workspace, error) {
 
 	w := &Workspace{
 		root:            absRoot,
+		files:           os.DirFS(absRoot),
 		mode:            mode,
 		chunker:         chunker,
 		modelDir:        modelDir,
@@ -379,12 +386,20 @@ func Open(ctx context.Context, root string, opts Options) (*Workspace, error) {
 		wi = w.tryLoadSnapshot(modeStr)
 	}
 	if wi == nil {
+		// Stamp the files before the build reads them: a file edited during
+		// the build (before the watcher is armed, so with no event) then
+		// shows as drift on the next Open instead of being recorded as
+		// indexed. Same walk count as stamping after the build.
+		var stamps *search.SnapshotManifest
+		if opts.Snapshot {
+			stamps = w.preBuildStamps()
+		}
 		wi, err = search.NewWatchedIndexWithContext(ctx, absRoot, mode, chunker, modelDir, opts.Watch, w.fsOpts)
 		if err != nil {
 			return nil, &BuildError{Root: absRoot, Err: err}
 		}
 		if opts.Snapshot {
-			w.persistSnapshot(wi)
+			w.persistSnapshotStamped(wi, stamps)
 		}
 	}
 	// Every flush — the watcher's, or Refresh's — hands its paths to the

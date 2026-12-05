@@ -75,7 +75,7 @@ func walkSwift(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, en
 		fs.Functions = append(fs.Functions, fn)
 		sym := qualifySymbol(enclosingClass, fn.Name)
 		if body := firstNamedChildOfType(n, lang, "function_body"); body != nil {
-			recurseChildrenSwift(src, body, lang, enclosingClass, sym, fs)
+			recurseChildrenSwift(src, body, lang, "", sym, fs)
 		}
 	case "init_declaration":
 		// Swift constructor — bind to enclosing type.
@@ -88,7 +88,7 @@ func walkSwift(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, en
 		fs.Functions = append(fs.Functions, fn)
 		sym := qualifySymbol(enclosingClass, fn.Name)
 		if body := firstNamedChildOfType(n, lang, "function_body"); body != nil {
-			recurseChildrenSwift(src, body, lang, enclosingClass, sym, fs)
+			recurseChildrenSwift(src, body, lang, "", sym, fs)
 		}
 	case "class_declaration", "protocol_declaration":
 		name, isExtension := swiftClassDeclTarget(src, n, lang)

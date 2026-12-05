@@ -62,7 +62,7 @@ func walkPhp(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, encl
 		if body := n.ChildByFieldName("body", lang); body != nil {
 			recurseChildrenPhp(src, body, lang, enclosingClass, sym, fs)
 		}
-	case "class_declaration", "interface_declaration", "trait_declaration":
+	case "class_declaration", "interface_declaration", "trait_declaration", "enum_declaration":
 		cls := extractPhpClass(src, n, lang)
 		cls.fillSpan(n)
 		fs.Classes = append(fs.Classes, cls)
@@ -70,6 +70,12 @@ func walkPhp(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, encl
 		if body != nil {
 			recurseChildrenPhp(src, body, lang, cls.Name, enclosingSymbol, fs)
 		}
+	case "anonymous_class":
+		// `new class { … }` has no name: its methods are methods of no
+		// class here, not of the class around it.
+		before := len(fs.Functions)
+		recurseChildrenPhp(src, n, lang, "", enclosingSymbol, fs)
+		markAnonymousMethods(fs, before)
 	case "function_call_expression":
 		// `foo($args)` — function field is a `name` node.
 		if fn := n.ChildByFieldName("function", lang); fn != nil {

@@ -54,7 +54,7 @@ func walkTS(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 		return
 	}
 	switch n.Type(lang) {
-	case "function_declaration":
+	case "function_declaration", "generator_function_declaration":
 		fn := extractTSFunc(src, n, lang, "")
 		fn.fillSpan(n)
 		fs.Functions = append(fs.Functions, fn)
@@ -75,7 +75,7 @@ func walkTS(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 		if body := n.ChildByFieldName("body", lang); body != nil {
 			recurseChildrenTS(src, body, lang, enclosingClass, sym, fs)
 		}
-	case "class_declaration":
+	case "class_declaration", "abstract_class_declaration":
 		cls := extractTSClass(src, n, lang)
 		cls.fillSpan(n)
 		fs.Classes = append(fs.Classes, cls)
@@ -308,8 +308,14 @@ func tsThrowName(src []byte, throwNode *gotreesitter.Node, lang *gotreesitter.La
 	case "new_expression":
 		// `new X(...)` — the constructor field carries the name.
 		if ctor := expr.ChildByFieldName("constructor", lang); ctor != nil {
-			if ctor.Type(lang) == "identifier" {
+			switch ctor.Type(lang) {
+			case "identifier":
 				return nodeText(src, ctor)
+			case "member_expression":
+				// `new errors.NotFound(...)` — the class is the property.
+				if prop := ctor.ChildByFieldName("property", lang); prop != nil {
+					return nodeText(src, prop)
+				}
 			}
 		}
 	case "call_expression":

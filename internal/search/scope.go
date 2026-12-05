@@ -1,6 +1,8 @@
 package search
 
 import (
+	"math/bits"
+
 	"github.com/townsendmerino/aikit/ann"
 	"github.com/townsendmerino/aikit/bm25"
 )
@@ -21,6 +23,19 @@ func (s *ChunkSet) Has(i int) bool {
 	}
 	w := i >> 6
 	return i >= 0 && w < len(s.bits) && s.bits[w]&(1<<(uint(i)&63)) != 0
+}
+
+// indices lists the set's chunk indexes in ascending order. Not for a nil set.
+func (s *ChunkSet) indices() []int {
+	out := make([]int, 0, s.n)
+	for w, word := range s.bits {
+		for word != 0 {
+			b := bits.TrailingZeros64(word)
+			out = append(out, w<<6|b)
+			word &= word - 1
+		}
+	}
+	return out
 }
 
 // Len is the number of chunks in the set. It is meaningless for a nil set

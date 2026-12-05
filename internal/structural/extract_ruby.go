@@ -217,21 +217,25 @@ func rubyRaiseArgName(src []byte, callNode *gotreesitter.Node, lang *gotreesitte
 	if first == nil {
 		return ""
 	}
-	switch first.Type(lang) {
+	if first.Type(lang) == "call" {
+		// `raise AuthError.new(...)` / `raise Errors::AuthError.new(...)`
+		// — the receiver IS the class name.
+		return rubyConstantLeaf(src, first.ChildByFieldName("receiver", lang), lang)
+	}
+	return rubyConstantLeaf(src, first, lang)
+}
+
+// rubyConstantLeaf returns the class name a constant or a scoped constant
+// (`Errors::AuthError` → "AuthError") names, else "".
+func rubyConstantLeaf(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language) string {
+	if n == nil {
+		return ""
+	}
+	switch n.Type(lang) {
 	case "constant":
-		return nodeText(src, first)
-	case "call":
-		// `raise AuthError.new(...)` — the receiver IS the
-		// class name (a constant).
-		if recv := first.ChildByFieldName("receiver", lang); recv != nil {
-			if recv.Type(lang) == "constant" {
-				return nodeText(src, recv)
-			}
-		}
+		return nodeText(src, n)
 	case "scope_resolution":
-		// `Errors::AuthError` — the rightmost name child IS
-		// the bound class name. Drill through.
-		if name := first.ChildByFieldName("name", lang); name != nil {
+		if name := n.ChildByFieldName("name", lang); name != nil {
 			return nodeText(src, name)
 		}
 	}

@@ -3,8 +3,9 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
-	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -179,10 +180,11 @@ func testsForEdit(ctx context.Context, cfg *Config, repoArg, root string, spots 
 				continue
 			}
 			name := spans[0].QName // the innermost
-			// a Go function is narrowed by its package, which Go names after its directory more often than not
+			// a Go function is narrowed by its package: the file's package clause, not its directory's name
+			// (package main, an external _test package and versioned directories all differ from it)
 			if strings.HasSuffix(rel, ".go") && !strings.Contains(name, ".") {
-				if dir := path.Base(path.Dir(rel)); dir != "." && dir != "/" {
-					name = dir + "." + name
+				if pkg := goPackageName(src); pkg != "" {
+					name = pkg + "." + name
 				}
 			}
 			if !seen[name] && len(syms) < maxEditTestSymbols {
@@ -211,6 +213,15 @@ func testsForEdit(ctx context.Context, cfg *Config, repoArg, root string, spots 
 	}
 	out.Tests, out.Commands = len(all), testCommands(all)
 	return out
+}
+
+// goPackageName returns the package clause's name of the Go source src, "" when it has none.
+func goPackageName(src []byte) string {
+	f, err := parser.ParseFile(token.NewFileSet(), "", src, parser.PackageClauseOnly)
+	if err != nil || f.Name == nil {
+		return ""
+	}
+	return f.Name.Name
 }
 
 // text renders what a check says about tests, after its verdict.
