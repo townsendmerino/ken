@@ -280,6 +280,18 @@ func kotlinThrowName(src []byte, throwNode *gotreesitter.Node, lang *gotreesitte
 // kotlinImportBoundName returns the rightmost simple_identifier of
 // an import_header — the type/name that's now in scope.
 func kotlinImportBoundName(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language) string {
+	// `import a.b.C as D` binds D; `import a.b.*` binds no name.
+	if alias := firstNamedChildOfType(n, lang, "import_alias"); alias != nil {
+		if name := firstNamedChildOfType(alias, lang, "type_identifier"); name != nil {
+			return nodeText(src, name)
+		}
+		if name := firstNamedChildOfType(alias, lang, "simple_identifier"); name != nil {
+			return nodeText(src, name)
+		}
+	}
+	if firstNamedChildOfType(n, lang, "wildcard_import") != nil {
+		return ""
+	}
 	// import_header > identifier > simple_identifier... (chained).
 	id := firstNamedChildOfType(n, lang, "identifier")
 	if id == nil {

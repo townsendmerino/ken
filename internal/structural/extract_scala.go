@@ -163,25 +163,53 @@ func scalaThrowName(src []byte, n *gotreesitter.Node, lang *gotreesitter.Languag
 }
 
 func scalaImportNames(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language) []string {
-	if sel := firstNamedChildOfType(n, lang, "import_selectors"); sel != nil {
-		var out []string
-		for i := range sel.NamedChildCount() {
-			if c := sel.NamedChild(i); c.Type(lang) == "identifier" {
-				out = append(out, nodeText(src, c))
-			}
-		}
-		return out
-	}
+	var out []string
 	var last string
 	for i := range n.NamedChildCount() {
-		if c := n.NamedChild(i); c.Type(lang) == "identifier" {
+		c := n.NamedChild(i)
+		if c == nil {
+			continue
+		}
+		switch c.Type(lang) {
+		case "namespace_selectors", "import_selectors":
+			// `import a.b.{X, Y => Z, W as V}` binds X, Z and V.
+			for j := range c.NamedChildCount() {
+				if name := scalaImportSelectorName(src, c.NamedChild(j), lang); name != "" {
+					out = append(out, name)
+				}
+			}
+			return out
+		case "namespace_wildcard", "wildcard":
+			// `import a.b._` binds no name of its own.
+			return nil
+		case "identifier":
 			last = nodeText(src, c)
+		case "as_renamed_identifier", "arrow_renamed_identifier":
+			last = scalaImportSelectorName(src, c, lang)
 		}
 	}
 	if last != "" {
 		return []string{last}
 	}
 	return nil
+}
+
+// scalaImportSelectorName returns the name one import selector binds: X
+// for X, Z for `Y => Z` or `Y as Z`, "" for a hiding `Y => _`.
+func scalaImportSelectorName(src []byte, c *gotreesitter.Node, lang *gotreesitter.Language) string {
+	if c == nil {
+		return ""
+	}
+	switch c.Type(lang) {
+	case "identifier":
+		return nodeText(src, c)
+	case "as_renamed_identifier", "arrow_renamed_identifier":
+		alias := c.NamedChild(int(c.NamedChildCount()) - 1)
+		if alias != nil && alias.Type(lang) == "identifier" {
+			return nodeText(src, alias)
+		}
+	}
+	return ""
 }
 
 func scalaIsBuiltinOrNoise(name string) bool {
