@@ -152,10 +152,17 @@ func hookStop(ctx context.Context, in hookInput, o hookOptions) string {
 			}
 		}
 		var now map[key]hooksock.Item
+		// capped is set when the answer lists only the first of the errors there now (its last item, with no file,
+		// says how many more): an error kept and not listed may be one of the rest, so it is not taken as mended
+		capped := false
 		if len(files) > 0 {
 			if items, ok := existingErrors(ctx, repo, files, o); ok {
 				now = map[key]hooksock.Item{}
 				for _, it := range items {
+					if it.File == "" {
+						capped = true
+						continue
+					}
 					now[key{it.File, it.Message}] = it
 				}
 			}
@@ -167,8 +174,8 @@ func hookStop(ctx context.Context, in hookInput, o hookOptions) string {
 					// still broken: the same message in the same file (the line may have moved)
 					if cur, ok := now[key{it.File, it.Message}]; ok {
 						say("error", cur.File, cur.Line, cur.Message)
-					} else if now == nil {
-						say("error", it.File, it.Line, it.Message) // could not ask: better a stale report than none
+					} else if now == nil || capped {
+						say("error", it.File, it.Line, it.Message) // could not tell: better a stale report than none
 					}
 				default:
 					// a note that the code compiles but means something else, or a vet problem: not something a later

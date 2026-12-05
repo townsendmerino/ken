@@ -268,7 +268,8 @@ func cmdGo(args []string) int {
 			fmt.Fprintf(os.Stderr, "ken go: %v\n", err)
 			return 1
 		}
-		if patch != "" {
+		// a refused plan has no patch: the file named keeps what it held
+		if patch != "" && plan.Patch != "" {
 			if err := os.WriteFile(patch, []byte(plan.Patch), 0o644); err != nil {
 				fmt.Fprintf(os.Stderr, "ken go: %v\n", err)
 				return 1
