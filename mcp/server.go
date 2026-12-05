@@ -537,17 +537,16 @@ func handleSearch(ctx context.Context, cfg *Config, args SearchArgs) (*sdk.CallT
 	}
 	bundle, err := cfg.Cache.GetBundle(ctx, source)
 	if err != nil {
-		return errorResult(args.Output, fmt.Sprintf("Failed to index %q: %s", source, err.Error())), nil, nil
+		return errorResult(args.Output, fmt.Sprintf("Failed to index %q: %s", redactURLUserinfo(source), err.Error())), nil, nil
 	}
 	ws := bundle.workspace()
-	// sourceRoot for usage stats: only meaningful for local-path
-	// sources where the chunk's relative path can be stat()ed for
-	// file size. http(s) clones land in a temp dir under TMPDIR;
-	// passing that root is fine — the stats are best-effort.
+	// The usage stats stat each result's file under the directory the index
+	// was built from: for a URL that is the temp clone, not the URL string.
+	root := usageRoot(ws, source)
 	if len(args.Queries) > 0 {
-		return runSearchBulk(ws, args, cfg.UsageRecorder, source, ws.Warming())
+		return runSearchBulk(ws, args, cfg.UsageRecorder, root, ws.Warming())
 	}
-	return runSearchWithTelemetry(ws, args, cfg.TelemetryLog, cfg.TelemetryInResponse, cfg.UsageRecorder, source, ws.Warming())
+	return runSearchWithTelemetry(ws, args, cfg.TelemetryLog, cfg.TelemetryInResponse, cfg.UsageRecorder, root, ws.Warming())
 }
 
 func handleFindRelated(ctx context.Context, cfg *Config, args FindRelatedArgs) (*sdk.CallToolResult, any, error) {
@@ -560,10 +559,19 @@ func handleFindRelated(ctx context.Context, cfg *Config, args FindRelatedArgs) (
 	}
 	bundle, err := cfg.Cache.GetBundle(ctx, source)
 	if err != nil {
-		return errorResult(args.Output, fmt.Sprintf("Failed to index %q: %s", source, err.Error())), nil, nil
+		return errorResult(args.Output, fmt.Sprintf("Failed to index %q: %s", redactURLUserinfo(source), err.Error())), nil, nil
 	}
 	ws := bundle.workspace()
-	return runFindRelatedWithUsage(ws, args, cfg.UsageRecorder, source, ws.Warming())
+	return runFindRelatedWithUsage(ws, args, cfg.UsageRecorder, usageRoot(ws, source), ws.Warming())
+}
+
+// usageRoot is the directory result paths are relative to: the workspace's
+// root, or source when the workspace has none.
+func usageRoot(ws *engine.Workspace, source string) string {
+	if r := ws.Root(); r != "" {
+		return r
+	}
+	return source
 }
 
 // runSearch executes a search against a resolved Index — independent of

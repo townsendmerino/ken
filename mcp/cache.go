@@ -3,6 +3,7 @@ package mcp
 import (
 	"container/list"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -260,13 +261,33 @@ func (c *Cache) GetBundle(ctx context.Context, source string) (*RepoBundle, erro
 	// was invalidated by a concurrent Purge, so a second attempt builds fresh
 	// under the new generation instead of surfacing "purged; retry" to the
 	// agent. Bounded to 2 tries so a purge storm can't loop.
-	for attempt := 0; ; attempt++ {
+	//
+	// A build is shared by every caller of the same key and runs under the
+	// context of the caller that started it. When that caller gives up, the
+	// build fails with its context error; a caller whose own context is still
+	// live retries (bounded by maxSharedCancelRetries) and, if it starts the
+	// next build itself, that build runs under its own context.
+	purgeRetries, cancelRetries := 0, 0
+	for {
 		b, err := c.getBundleOnce(ctx, key)
-		if err == errPurgedDuringBuild && attempt < 1 {
+		switch {
+		case err == errPurgedDuringBuild && purgeRetries < 1:
+			purgeRetries++
+			continue
+		case isContextError(err) && ctx.Err() == nil && cancelRetries < maxSharedCancelRetries:
+			cancelRetries++
 			continue
 		}
 		return b, err
 	}
+}
+
+// maxSharedCancelRetries bounds how many shared builds, each cancelled by
+// another caller, one live caller sits through before reporting the error.
+const maxSharedCancelRetries = 3
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (c *Cache) getBundleOnce(ctx context.Context, key string) (*RepoBundle, error) {
@@ -283,7 +304,7 @@ func (c *Cache) getBundleOnce(ctx context.Context, key string) (*RepoBundle, err
 	}
 	c.mu.Unlock()
 
-	v, err, _ := c.sf.Do(key, func() (any, error) {
+	ch := c.sf.DoChan(key, func() (any, error) {
 		// Snapshot the generation this build starts under (audit R7) and mark
 		// the key in-flight so Purge can Forget it (audit N6). If a Purge bumps
 		// the gen while we build, the bundle is stale and must not be inserted.
@@ -356,10 +377,18 @@ func (c *Cache) getBundleOnce(ctx context.Context, key string) (*RepoBundle, err
 		}
 		return bundle, nil
 	})
-	if err != nil {
-		return nil, err
+	// Wait for the shared build, but no longer than this caller's own
+	// context: a build started by another caller keeps going (and lands in
+	// the cache) without this caller.
+	select {
+	case r := <-ch:
+		if r.Err != nil {
+			return nil, r.Err
+		}
+		return r.Val.(*RepoBundle), nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
-	return v.(*RepoBundle), nil
 }
 
 // Close releases every cached entry. Stops the watcher goroutine for
