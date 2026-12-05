@@ -35,6 +35,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -207,7 +208,12 @@ type Workspace struct {
 	// first built, which ReplaceExtraChunks rebuilds from.
 	staticBase *search.Index
 
-	root     string
+	root string
+	// files is where corpus files are read back from (markdown sections and
+	// heading paths, TextRefs' Go parse): os.DirFS(root) for an on-disk
+	// Workspace, the corpus fs.FS for OpenFS, nil when there is no source
+	// (a wrapped index with no root). Read through readCorpusFile.
+	files    fs.FS
 	mode     search.Mode
 	chunker  string
 	modelDir string
@@ -328,6 +334,7 @@ func Open(ctx context.Context, root string, opts Options) (*Workspace, error) {
 
 	w := &Workspace{
 		root:            absRoot,
+		files:           os.DirFS(absRoot),
 		mode:            mode,
 		chunker:         chunker,
 		modelDir:        modelDir,

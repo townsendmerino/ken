@@ -108,13 +108,17 @@ func OpenFS(ctx context.Context, fsys fs.FS, opts StaticOptions) (*Workspace, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	names := search.ModeNames()
+	if opts.Mode < 0 || int(opts.Mode) >= len(names) {
+		return nil, fmt.Errorf("engine: OpenFS: invalid mode %d", int(opts.Mode))
+	}
 	var (
 		ix  *search.Index
 		err error
 	)
 	if opts.Prebuilt != nil {
 		ix, err = search.LoadSerializedIndex(opts.Prebuilt, search.LoadOptions{
-			ExpectedMode:    search.ModeNames()[int(opts.Mode)],
+			ExpectedMode:    names[opts.Mode],
 			ExpectedChunker: opts.Chunker,
 			Model:           opts.Model,
 			DenseRetriever:  opts.DenseRetriever,
@@ -140,6 +144,7 @@ func OpenFS(ctx context.Context, fsys fs.FS, opts StaticOptions) (*Workspace, er
 	w := &Workspace{
 		mode:       opts.Mode,
 		chunker:    opts.Chunker,
+		files:      fsys,
 		index:      search.WrapStatic(ix, "", opts.Mode, opts.Chunker),
 		wrapped:    true,
 		staticBase: ix,

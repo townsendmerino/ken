@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 
 	"github.com/townsendmerino/ken/internal/search"
@@ -161,6 +162,9 @@ func WrapIndex(index *WatchedIndex, structural StructuralSource) *Workspace {
 		index:   index,
 		wrapped: true,
 		logf:    func(string, ...any) {},
+	}
+	if w.root != "" {
+		w.files = os.DirFS(w.root)
 	}
 	if structural != nil {
 		w.structural.external = structural
