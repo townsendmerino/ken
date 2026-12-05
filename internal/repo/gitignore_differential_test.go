@@ -79,7 +79,7 @@ func gitUntracked(t *testing.T, root string) []string {
 	t.Helper()
 	cmd := exec.Command("git", "ls-files", "--others", "--exclude-standard", "-z")
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	cmd.Env = gitEnv()
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("git ls-files: %v", err)
@@ -106,7 +106,7 @@ func TestGitignore_AgreesWithGit(t *testing.T) {
 			root := t.TempDir()
 			init := exec.Command("git", "init", "-q")
 			init.Dir = root
-			init.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+			init.Env = gitEnv()
 			if out, err := init.CombinedOutput(); err != nil {
 				t.Fatalf("git init: %v\n%s", err, out)
 			}
@@ -135,6 +135,20 @@ func TestGitignore_AgreesWithGit(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gitEnv is the environment for the test's git commands: the process's,
+// minus every inherited GIT_* variable (a git hook exports GIT_DIR and
+// GIT_INDEX_FILE, which would point the commands at the enclosing repository
+// instead of the temp one) and with no system or global config.
+func gitEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
 }
 
 func keysOf(m map[string]string) []string {
