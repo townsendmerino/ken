@@ -458,3 +458,115 @@ func TestStatementStartLine_AfterMultiLineQuoted(t *testing.T) {
 		})
 	}
 }
+
+// The last statement of a file often has no ';'. Its StartLine was computed
+// from the line counter at EOF, which had also counted the trailing
+// newlines the body is trimmed of.
+func TestParseFile_TrailingStatementWithoutSemicolonStartLine(t *testing.T) {
+	chunks := parse(t, "s.sql", "CREATE TABLE a (x int);\nCREATE TABLE b (y int)\n\n", nil)
+	if len(chunks) != 2 {
+		t.Fatalf("got %d chunks, want 2", len(chunks))
+	}
+	if chunks[1].StartLine != 2 || chunks[1].EndLine != 2 {
+		t.Fatalf("table b lines = %d-%d, want 2-2", chunks[1].StartLine, chunks[1].EndLine)
+	}
+}
+
+// Statements whose leading modifiers the classifier did not route:
+// UNLOGGED (which parseCreateTable already accepts) and modifier chains
+// longer than the four keywords the classifier used to read.
+func TestParseFile_CreateModifierChains(t *testing.T) {
+	cases := map[string]string{
+		"CREATE UNLOGGED TABLE events (id bigint, payload jsonb);": "TABLE events",
+		"CREATE OR REPLACE TEMP VIEW recent AS SELECT 1;":          "VIEW recent",
+		"CREATE OR REPLACE RECURSIVE VIEW tree (n) AS SELECT 1;":   "VIEW tree",
+		"CREATE GLOBAL TEMPORARY TABLE scratch (id int);":          "TABLE scratch",
+	}
+	for src, want := range cases {
+		chunks := parse(t, "s.sql", src, nil)
+		if len(chunks) != 1 || !strings.Contains(chunks[0].Text, want) {
+			t.Errorf("%q: got %d chunks, want one containing %q", src, len(chunks), want)
+		}
+	}
+}
+
+// CONCURRENTLY, a nameless index and ON ONLY are all valid Postgres; each
+// used to be skipped as unparseable.
+func TestParseFile_CreateIndexForms(t *testing.T) {
+	cases := map[string]string{
+		"CREATE INDEX CONCURRENTLY users_email_idx ON users (email);":                     "INDEX users_email_idx ON users (email)",
+		"CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS u_idx ON users USING btree (id);": "UNIQUE INDEX u_idx ON users (id)",
+		"CREATE INDEX ON users (created_at);":                                             "INDEX ON users (created_at)",
+		"CREATE INDEX parts_idx ON ONLY measurements (logdate);":                          "INDEX parts_idx ON measurements (logdate)",
+	}
+	for src, want := range cases {
+		chunks := parse(t, "s.sql", src, nil)
+		if len(chunks) != 1 || !strings.Contains(chunks[0].Text, want+"\n") {
+			t.Errorf("%q: got %+v, want one chunk containing %q", src, chunks, want)
+		}
+	}
+}
+
+// mysqldump and other MySQL / MariaDB schema dumps quote every identifier
+// with backticks; a lone backtick used to be a punctuation token, so the
+// table was named "`" and each column "`".
+func TestParseFile_MySQLBacktickIdentifiers(t *testing.T) {
+	src := "CREATE TABLE `users` (\n" +
+		"  `id` int NOT NULL AUTO_INCREMENT,\n" +
+		"  `first name` varchar(64) NOT NULL,\n" +
+		"  `order` int DEFAULT NULL,\n" +
+		"  `a``b` text,\n" +
+		"  `note;x` text,\n" +
+		"  PRIMARY KEY (`id`),\n" +
+		"  KEY `idx_order` (`order`)\n" +
+		") ENGINE=InnoDB;\n" +
+		"CREATE INDEX `idx (name)` ON `users` (`first name`);\n"
+	chunks := parse(t, "dump.sql", src, nil)
+	if len(chunks) != 1 {
+		t.Fatalf("got %d chunks, want 1 (index folded into table):\n%+v", len(chunks), chunks)
+	}
+	want := "-- file: dump.sql\n" +
+		"TABLE `users`\n" +
+		"  id  int NOT NULL AUTO_INCREMENT\n" +
+		"  first name  varchar(64) NOT NULL\n" +
+		"  order  int DEFAULT NULL\n" +
+		"  a``b  text\n" +
+		"  note;x  text\n" +
+		"  KEY  `idx_order` (`order`)\n" + // inline MySQL index: rendered like a column, as before
+		"  PRIMARY KEY (`id`)\n" +
+		"\n" +
+		"  INDEX `idx (name)` ON (`first name`)\n"
+	if chunks[0].Text != want {
+		t.Fatalf("chunk text:\n%s\nwant:\n%s", chunks[0].Text, want)
+	}
+}
+
+// A backtick inside a Postgres string literal, comment or dollar-quoted
+// body is not an identifier quote: the file parses exactly as without it.
+func TestParseFile_BacktickInsidePostgresLiteralsAndComments(t *testing.T) {
+	src := "-- uses ` in a comment\n" +
+		"/* and ` here */\n" +
+		"CREATE TABLE notes (\n" +
+		"  id bigint PRIMARY KEY,\n" +
+		"  body text DEFAULT 'it`s',\n" +
+		"  CHECK (body <> $$`$$)\n" +
+		");\n" +
+		"CREATE INDEX notes_body ON notes (body);\n"
+	chunks := parse(t, "pg.sql", src, nil)
+	if len(chunks) != 1 {
+		t.Fatalf("got %d chunks, want 1", len(chunks))
+	}
+	want := "-- file: pg.sql\n" +
+		"TABLE notes\n" +
+		"  id  bigint PRIMARY KEY\n" +
+		"  body  text DEFAULT 'it`s'\n" +
+		"  CHECK (body <> $$`$$)\n" +
+		"\n" +
+		"  INDEX notes_body ON (body)\n"
+	if chunks[0].Text != want {
+		t.Fatalf("chunk text:\n%s\nwant:\n%s", chunks[0].Text, want)
+	}
+	if chunks[0].StartLine != 3 {
+		t.Errorf("StartLine = %d, want 3", chunks[0].StartLine)
+	}
+}

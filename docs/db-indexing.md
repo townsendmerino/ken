@@ -21,6 +21,8 @@ TABLE users
 
 As of **v0.7.1** (ADR-018), when ken's walker detects a directory containing numbered `.sql` migration files — Goose / dbmate / Rails-4 (`\d+_*.sql`), Flyway (`V\d+__*.sql`), or Rails-5 / Alembic (`\d{14}_*.sql`) — it **folds CREATE TABLE + later ALTER TABLE statements into a single "current state" chunk per table**. An agent asking "what columns does `users` have?" gets one denormalized chunk reflecting the final schema, not N+1 chunks (CREATE + every ALTER) it has to mentally replay.
 
+Files are replayed in version order — by the numeric prefix, as the migration tools apply them, so `2_add_status.sql` runs before `10_drop_status.sql` — and only in the forward direction: golang-migrate `*.down.sql` files are skipped, as are the down sections of Goose (`-- +goose Down`) and dbmate (`-- migrate:down`) files.
+
 ```
 -- file: migrations/0001_init.sql
 -- folded from migrations

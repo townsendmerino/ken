@@ -136,7 +136,7 @@ func renderTableChunk(path string, t tableDef, folded []indexDef) chunk.Chunk {
 			if idx.unique {
 				prefix = "  UNIQUE INDEX"
 			}
-			fmt.Fprintf(&b, "%s %s ON (%s)\n", prefix, idx.name, idx.columns)
+			fmt.Fprintf(&b, "%s ON (%s)\n", indexHead(prefix, idx.name), idx.columns)
 		}
 	}
 	return chunk.Chunk{
@@ -152,17 +152,26 @@ func renderTableChunk(path string, t tableDef, folded []indexDef) chunk.Chunk {
 func renderIndexChunk(path string, idx indexDef) chunk.Chunk {
 	var b strings.Builder
 	fmt.Fprintf(&b, "-- file: %s\n", path)
+	prefix := "INDEX"
 	if idx.unique {
-		fmt.Fprintf(&b, "UNIQUE INDEX %s ON %s (%s)\n", idx.name, idx.table, idx.columns)
-	} else {
-		fmt.Fprintf(&b, "INDEX %s ON %s (%s)\n", idx.name, idx.table, idx.columns)
+		prefix = "UNIQUE INDEX"
 	}
+	fmt.Fprintf(&b, "%s ON %s (%s)\n", indexHead(prefix, idx.name), idx.table, idx.columns)
 	return chunk.Chunk{
 		File:      path,
 		StartLine: idx.startLine,
 		EndLine:   idx.endLine,
 		Text:      b.String(),
 	}
+}
+
+// indexHead renders "<prefix> <name>", or just "<prefix>" for an index
+// declared without a name (CREATE INDEX ON t (...)).
+func indexHead(prefix, name string) string {
+	if name == "" {
+		return prefix
+	}
+	return prefix + " " + name
 }
 
 // renderViewChunk produces a VIEW chunk with body truncated at
