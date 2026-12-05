@@ -72,10 +72,12 @@ func DefaultRerankDest() (string, error) {
 const DefaultBaseURL = "https://huggingface.co"
 
 // modelFiles enumerates the three artifacts ken needs to run hybrid /
-// semantic mode. The order is deliberate: model.safetensors is largest,
-// so a user staring at the progress line sees the long-running file
-// first and short ones at the end.
-var modelFiles = []string{"model.safetensors", "tokenizer.json", "config.json"}
+// semantic mode. The order is deliberate: model.safetensors comes LAST.
+// Every model-presence check in ken looks for model.safetensors alone, so
+// it is the commit marker: a fetch that fails or is killed part-way leaves
+// at most the two small files, which no check mistakes for a usable model,
+// and the next Fetch (or ken-mcp's auto-fetch) completes the directory.
+var modelFiles = []string{"tokenizer.json", "config.json", "model.safetensors"}
 
 // minPlausibleSize is a per-file byte floor used to decide whether an
 // already-on-disk file is the real artifact or a stub. Existence alone is
@@ -97,13 +99,24 @@ var minPlausibleSize = map[string]int64{
 // Dest must be non-empty. Helper DefaultDest() resolves "~/.ken/model"
 // for callers that want the standard location.
 type Options struct {
-	Model    string       // "<org>/<name>", e.g. "minishlab/potion-code-16M"
-	Dest     string       // absolute path to the model directory
-	Force    bool         // re-download files even if already present
-	Progress io.Writer    // status lines go here; os.Stderr if nil
-	BaseURL  string       // root URL, defaults to DefaultBaseURL (tests inject)
-	Client   *http.Client // HTTP client, defaults to a 60-second-timeout client
+	Model    string    // "<org>/<name>", e.g. "minishlab/potion-code-16M"
+	Dest     string    // absolute path to the model directory
+	Force    bool      // re-download files even if already present
+	Progress io.Writer // status lines go here; os.Stderr if nil
+	BaseURL  string    // root URL, defaults to DefaultBaseURL (tests inject)
+	// Client is the HTTP client; nil means a client with no whole-request
+	// timeout (a large model on a slow link must be able to finish). A
+	// caller's own Client keeps its settings, Timeout included.
+	Client *http.Client
+	// IdleTimeout fails a file's request when no response or body bytes
+	// arrive for this long; progress of any size resets it. 0 means
+	// DefaultIdleTimeout.
+	IdleTimeout time.Duration
 }
+
+// DefaultIdleTimeout is how long a download may make no progress before
+// Fetch gives up on it.
+const DefaultIdleTimeout = 60 * time.Second
 
 // DefaultDest returns the conventional location ($HOME/.ken/model) the
 // rest of ken's tooling expects when no explicit --model flag is given.
@@ -139,7 +152,10 @@ func Fetch(ctx context.Context, opts Options) (int, error) {
 		opts.BaseURL = DefaultBaseURL
 	}
 	if opts.Client == nil {
-		opts.Client = &http.Client{Timeout: 5 * time.Minute}
+		opts.Client = &http.Client{}
+	}
+	if opts.IdleTimeout <= 0 {
+		opts.IdleTimeout = DefaultIdleTimeout
 	}
 
 	if err := os.MkdirAll(opts.Dest, 0o755); err != nil {
@@ -183,6 +199,15 @@ func Fetch(ctx context.Context, opts Options) (int, error) {
 func fetchOne(ctx context.Context, opts Options, filename, target string) error {
 	url := strings.TrimRight(opts.BaseURL, "/") + "/" + opts.Model + "/resolve/main/" + filename
 
+	// Idle watchdog: cancel the request when neither the response headers
+	// nor any body bytes arrive for IdleTimeout. Unlike a whole-request
+	// timeout it never fails a download that is still making progress.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	errStalled := fmt.Errorf("%s: no data received for %s", filename, opts.IdleTimeout)
+	watchdog := time.AfterFunc(opts.IdleTimeout, func() { cancel(errStalled) })
+	defer watchdog.Stop()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("%s: building request: %w", filename, err)
@@ -223,8 +248,12 @@ func fetchOne(ctx context.Context, opts Options, filename, target string) error 
 
 	resp, err := client.Do(req)
 	if err != nil {
+		if cause := context.Cause(ctx); cause == errStalled {
+			return cause
+		}
 		return fmt.Errorf("%s: GET %s: %w", filename, url, err)
 	}
+	watchdog.Reset(opts.IdleTimeout)
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
@@ -254,7 +283,11 @@ func fetchOne(ctx context.Context, opts Options, filename, target string) error 
 	// writer terminates its own line, so no trailing Fprintln here.
 	hash := sha256.New()
 	pw := newProgressWriter(opts.Progress, filename, resp.ContentLength)
-	written, err := io.Copy(f, io.TeeReader(resp.Body, io.MultiWriter(pw, hash)))
+	body := &progressReader{r: resp.Body, onProgress: func() { watchdog.Reset(opts.IdleTimeout) }}
+	written, err := io.Copy(f, io.TeeReader(body, io.MultiWriter(pw, hash)))
+	if err != nil && context.Cause(ctx) == errStalled {
+		err = errStalled
+	}
 	// fsync the payload before the close+rename below (audit §27/R4-6): a crash
 	// that reaches the rename before the bytes would publish a truncated
 	// model.safetensors that passed its in-memory size/checksum checks (those
@@ -379,6 +412,20 @@ type progressWriter struct {
 	bytesWritten  int64
 	lastReported  int64
 	isTTY         bool
+}
+
+// progressReader calls onProgress after every read that returned bytes.
+type progressReader struct {
+	r          io.Reader
+	onProgress func()
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if n > 0 {
+		p.onProgress()
+	}
+	return n, err
 }
 
 // newProgressWriter type-asserts out to *os.File and checks Mode's

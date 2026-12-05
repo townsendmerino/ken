@@ -199,10 +199,9 @@ func TestFetch_ForceReDownloads(t *testing.T) {
 }
 
 func TestFetch_404LeavesNoPartialFiles(t *testing.T) {
-	// model.safetensors is present; tokenizer.json is not. Fetch should
-	// download safetensors successfully, then fail on tokenizer, and the
-	// dest dir should contain *only* model.safetensors with no .tmp
-	// residue from the failed tokenizer attempt.
+	// tokenizer.json 404s. Fetch must fail on it and leave no
+	// model.safetensors (the marker every presence check reads, so a
+	// directory with it looks ready) and no .tmp residue.
 	srv := fakeHF(t, map[string][]byte{
 		"model.safetensors": []byte("safetensors-bytes"),
 		// tokenizer.json deliberately missing → 404.
@@ -220,22 +219,16 @@ func TestFetch_404LeavesNoPartialFiles(t *testing.T) {
 		t.Errorf("error doesn't mention tokenizer.json: %v", err)
 	}
 
-	// model.safetensors downloaded before the failure, so it should be
-	// the only file present. Critically: no tokenizer.json.tmp.
 	entries, err := os.ReadDir(dest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	have := map[string]bool{}
 	for _, e := range entries {
-		have[e.Name()] = true
-	}
-	if !have["model.safetensors"] {
-		t.Error("expected model.safetensors (downloaded before failure)")
-	}
-	for _, residue := range []string{"tokenizer.json", "tokenizer.json.tmp", "config.json"} {
-		if have[residue] {
-			t.Errorf("dest still contains %s after failed Fetch", residue)
+		switch name := e.Name(); {
+		case name == "model.safetensors":
+			t.Error("dest contains model.safetensors after a failed Fetch: the directory looks ready")
+		case strings.HasSuffix(name, ".tmp"):
+			t.Errorf("dest still contains %s after failed Fetch", name)
 		}
 	}
 }
