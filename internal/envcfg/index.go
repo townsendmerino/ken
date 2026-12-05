@@ -1,9 +1,11 @@
 package envcfg
 
 import (
+	"math"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/townsendmerino/ken/internal/bytesize"
 	"github.com/townsendmerino/ken/internal/repo"
@@ -117,6 +119,14 @@ func EnrichFileBudgetMicros() (micros uint64, set bool) {
 	ms, err := strconv.ParseUint(strings.TrimSpace(raw), 10, 64)
 	if err != nil {
 		return 0, true
+	}
+	// Saturate rather than wrap: callers turn the result into a
+	// time.Duration of microseconds, so the largest budget that converts
+	// is math.MaxInt64/1000 µs (about 292 years). A huge value means
+	// "effectively unbounded", never a sub-millisecond budget.
+	const maxMicros = math.MaxInt64 / uint64(time.Microsecond)
+	if ms > maxMicros/1000 {
+		return maxMicros, true
 	}
 	return ms * 1000, true
 }
