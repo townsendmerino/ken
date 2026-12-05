@@ -11,10 +11,12 @@ func TestSnapshotConfigKey_StableAndSensitive(t *testing.T) {
 	base := SnapshotConfigKey(ModeHybrid, "regex", "dim=256,vocab=30000,bytes=999", true, false, false)
 	// The key MUST carry the current version prefix (audit R4-2/round-4 test
 	// finding): N4's whole migration story is that bumping "v1"→"v2" invalidates
-	// pre-sentinel snapshots. Without this assertion, reverting the version bump
-	// broke no test, so the mechanism was unguarded. Pin it explicitly.
-	if !strings.HasPrefix(base, "v2|") {
-		t.Fatalf("config key %q must start with the current version prefix %q", base, "v2|")
+	// pre-sentinel snapshots, and "v2"→"v3" invalidates snapshots whose
+	// enrichment labels came from the extractors before their label-changing
+	// fixes. Without this assertion, reverting a version bump breaks no test,
+	// so the mechanism is unguarded. Pin it explicitly.
+	if !strings.HasPrefix(base, "v3|") {
+		t.Fatalf("config key %q must start with the current version prefix %q", base, "v3|")
 	}
 	// Same inputs → identical key.
 	if again := SnapshotConfigKey(ModeHybrid, "regex", "dim=256,vocab=30000,bytes=999", true, false, false); again != base {

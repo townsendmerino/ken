@@ -115,8 +115,8 @@ ranking is unchanged by them.
 
 - **Methods and functions are attributed correctly in more shapes.** These change the enrichment label of a file
   that uses them, so hybrid ranking with enrichment on (the default) changes for those files; rebuild an existing
-  index to pick the new labels up: for `ken-mcp`, delete `<repo>/.ken/snapshot.bin` and `snapshot.manifest` (or
-  run once with `KEN_MCP_SNAPSHOT=0`), since a snapshot of an unchanged repository is reused as it is. On the
+  index to pick the new labels up (a `ken-mcp` snapshot is rebuilt on its own, see the next entry; a pre-built
+  `.ken/index.bin` keeps its labels until `ken build-index` is run again). On the
   63-repository semble benchmark corpus 99 of 40,688 labelled files change label (Kotlin 33, Ruby 30, TypeScript 21,
   JavaScript 10, C++ 5) and hybrid NDCG@10 is unchanged (0.8432 before and after, every repository identical to
   four decimals).
@@ -135,6 +135,10 @@ ranking is unchanged by them.
     of no class, not of the class around it.
   - TypeScript/JavaScript generator functions (`function* gen()`) are functions, and `throw new errors.NotFound()`
     (TypeScript) and `raise Errors::NotFound.new` (Ruby) record `NotFound` as raised.
+- **A `ken-mcp` / `engine` snapshot written by an earlier version is rebuilt instead of loaded.** Its enrichment
+  labels came from the extractors before the fixes above, so an unchanged repository loaded from it ranked
+  differently from a fresh build. The snapshot config key's version is now `v3`; a `.ken/snapshot.{bin,manifest}`
+  stamped `v2` is rejected and rebuilt once on the next start.
 - **Kotlin and Scala imports record the name they bind**: `import a.b.C as D` binds `D`, Scala
   `import a.b.{X, Y => Z}` binds `X` and `Z`, and a wildcard import binds nothing (it recorded the package's last
   segment). Imports are not part of the label.

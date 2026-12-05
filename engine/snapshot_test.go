@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/townsendmerino/ken/engine"
+	"github.com/townsendmerino/ken/internal/search"
 )
 
 // openSnapshot opens dir with Snapshot on and the given chunker, returning
@@ -220,5 +221,65 @@ func TestSnapshot_SmallDriftReconciles(t *testing.T) {
 	defer func() { _ = ws3.Close() }()
 	if !strings.Contains(log3, "no drift") {
 		t.Fatalf("expected a clean load after reconcile re-persisted, log was: %q", log3)
+	}
+}
+
+// A snapshot stamped with the previous config-key version ("v2", whose
+// enrichment labels came from the extractors before their label-changing
+// fixes) is rejected and rebuilt, and the rebuilt snapshot carries the
+// current key.
+func TestSnapshot_PreviousKeyVersionTriggersRebuild(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte("package p\nfunc A() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	ws1, _ := openSnapshot(t, ctx, dir, "line")
+	if err := ws1.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	manPath := search.SnapshotManifestPath(dir)
+	readKey := func() string {
+		t.Helper()
+		data, err := os.ReadFile(manPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := search.DecodeManifest(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.ConfigKey
+	}
+	current := readKey()
+	if !strings.HasPrefix(current, "v3|") {
+		t.Fatalf("written config key %q, want the v3 prefix", current)
+	}
+
+	// Restamp the manifest as an older binary wrote it.
+	data, err := os.ReadFile(manPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := search.DecodeManifest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.ConfigKey = "v2|" + strings.TrimPrefix(m.ConfigKey, "v3|")
+	if err := os.WriteFile(manPath, m.Encode(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ws2, log := openSnapshot(t, ctx, dir, "line")
+	if !strings.Contains(log, "config changed") || strings.Contains(log, "no drift") {
+		t.Fatalf("expected the v2 snapshot to be rejected and rebuilt, log was: %q", log)
+	}
+	if err := ws2.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := readKey(); got != current {
+		t.Errorf("rebuilt snapshot key = %q, want %q", got, current)
 	}
 }
