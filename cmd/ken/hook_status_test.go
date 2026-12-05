@@ -37,7 +37,7 @@ func TestHookStop_aKeptErrorPastTheCapIsHandedOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(sockDir)
+	defer func() { _ = os.RemoveAll(sockDir) }()
 	stop, _, err := hooksock.Serve(sockDir, func(context.Context, hooksock.Request) hooksock.Reply {
 		var ex []hooksock.Item
 		for i := range 200 {

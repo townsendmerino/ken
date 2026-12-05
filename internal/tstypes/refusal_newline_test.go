@@ -55,7 +55,7 @@ func (w *flaky) Write(b []byte) (int, error) {
 		}
 		if m.Method == "textDocument/diagnostic" && filepath.Base(path) == w.file && w.asked == w.nth {
 			w.fakeServer.mu.Lock()
-			w.fakeServer.reply(m.ID, nil, "server cancelled the request")
+			w.reply(m.ID, nil, "server cancelled the request")
 			w.fakeServer.mu.Unlock()
 			continue
 		}

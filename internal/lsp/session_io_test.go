@@ -109,7 +109,7 @@ func TestSession_anUnusableContentLengthEndsTheSession(t *testing.T) {
 // returns, ending the server.
 func TestSession_aServerThatStopsReadingDoesNotHoldACallOrClose(t *testing.T) {
 	srv := newScripted(func(*scripted, *bufio.Reader) {}) // reads nothing more
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 	s, err := startScripted(t, srv)
 	if err != nil {
 		t.Fatal(err)
