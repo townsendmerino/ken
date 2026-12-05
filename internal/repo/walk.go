@@ -345,11 +345,39 @@ func (m *Matcher) ShouldIndex(relPath string) bool {
 	if !info.Mode().IsRegular() {
 		return false
 	}
+	// Lstat checks only the last component; the OS follows a symlink in any
+	// directory above it. WalkFS never descends a symlinked directory, so a
+	// path reached through one (Refresh given "ext/x" where ext -> /etc, or a
+	// watched dir swapped for a link) is outside what the walk would index,
+	// and its target may be outside the root. Every ancestor must be a real
+	// directory.
+	if !m.ancestorsAreDirs(relPath) {
+		return false
+	}
 	if info.Size() > m.maxFileBytes {
 		return false
 	}
 	if binary, minified, generated := sniffOS(abs, m.maxAvgLineBytes, m.skipGenerated); binary || minified || generated {
 		return false
+	}
+	return true
+}
+
+// ancestorsAreDirs reports whether every directory above relPath (slash-
+// separated, relative to the root) is a real directory, not a symlink. One
+// Lstat per path component; only the per-path gate (ShouldIndex) pays it,
+// never WalkFS.
+func (m *Matcher) ancestorsAreDirs(relPath string) bool {
+	for i := strings.IndexByte(relPath, '/'); i >= 0; {
+		info, err := os.Lstat(filepath.Join(m.root, filepath.FromSlash(relPath[:i])))
+		if err != nil || !info.IsDir() {
+			return false
+		}
+		next := strings.IndexByte(relPath[i+1:], '/')
+		if next < 0 {
+			break
+		}
+		i += 1 + next
 	}
 	return true
 }
