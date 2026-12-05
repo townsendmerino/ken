@@ -69,9 +69,29 @@ func walkKotlin(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, e
 		cls := extractKotlinClass(src, n, lang)
 		cls.fillSpan(n)
 		fs.Classes = append(fs.Classes, cls)
-		if body := firstNamedChildOfType(n, lang, "class_body"); body != nil {
+		if body := kotlinClassBody(n, lang); body != nil {
 			recurseChildrenKotlin(src, body, lang, cls.Name, enclosingSymbol, fs)
 		}
+	case "infix_expression":
+		// The Kotlin grammar parses a one-line `object Name { … }` as
+		// infix_expression(object_literal "object", simple_identifier
+		// Name, lambda_literal { … }). Read that shape as the object
+		// declaration it is.
+		if name, body := kotlinMisparsedObject(src, n, lang); name != "" {
+			cls := ClassDef{Name: name}
+			cls.fillSpan(n)
+			if stmts := firstNamedChildOfType(body, lang, "statements"); stmts != nil {
+				for i := range stmts.NamedChildCount() {
+					if c := stmts.NamedChild(i); c != nil && c.Type(lang) == "function_declaration" {
+						cls.Methods = append(cls.Methods, extractKotlinFunc(src, c, lang, name))
+					}
+				}
+			}
+			fs.Classes = append(fs.Classes, cls)
+			recurseChildrenKotlin(src, body, lang, name, enclosingSymbol, fs)
+			return
+		}
+		recurseChildrenKotlin(src, n, lang, enclosingClass, enclosingSymbol, fs)
 	case "call_expression":
 		if name := kotlinCalleeName(src, n, lang); name != "" && !kotlinIsBuiltinOrNoise(name) {
 			fs.appendCall(name, "", n, enclosingSymbol)
@@ -145,7 +165,7 @@ func extractKotlinClass(src []byte, n *gotreesitter.Node, lang *gotreesitter.Lan
 	if id := firstNamedChildOfType(n, lang, "type_identifier"); id != nil {
 		cls.Name = nodeText(src, id)
 	}
-	body := firstNamedChildOfType(n, lang, "class_body")
+	body := kotlinClassBody(n, lang)
 	if body == nil {
 		return cls
 	}
@@ -160,6 +180,31 @@ func extractKotlinClass(src []byte, n *gotreesitter.Node, lang *gotreesitter.Lan
 		}
 	}
 	return cls
+}
+
+// kotlinClassBody returns a class or object declaration's body: a
+// class_body, or an enum class's enum_class_body.
+func kotlinClassBody(n *gotreesitter.Node, lang *gotreesitter.Language) *gotreesitter.Node {
+	if body := firstNamedChildOfType(n, lang, "class_body"); body != nil {
+		return body
+	}
+	return firstNamedChildOfType(n, lang, "enum_class_body")
+}
+
+// kotlinMisparsedObject recognises the infix_expression the grammar
+// produces for a one-line `object Name { … }` and returns the name and
+// the braced body, else "" and nil.
+func kotlinMisparsedObject(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language) (string, *gotreesitter.Node) {
+	if n.NamedChildCount() != 3 {
+		return "", nil
+	}
+	kw, id, body := n.NamedChild(0), n.NamedChild(1), n.NamedChild(2)
+	if kw == nil || id == nil || body == nil ||
+		kw.Type(lang) != "object_literal" || nodeText(src, kw) != "object" ||
+		id.Type(lang) != "simple_identifier" || body.Type(lang) != "lambda_literal" {
+		return "", nil
+	}
+	return nodeText(src, id), body
 }
 
 // kotlinCalleeName returns the called function/method name from a

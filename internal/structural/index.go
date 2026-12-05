@@ -1161,3 +1161,15 @@ func qualifySymbol(enclosingClass, name string) string {
 	}
 	return name
 }
+
+// markAnonymousMethods marks the functions recorded from fs.Functions[from]
+// on, which an anonymous class body declared with no enclosing class, as
+// methods: they stay methods (not the file's top-level functions) though
+// they have no class to name.
+func markAnonymousMethods(fs *FileStruct, from int) {
+	for i := from; i < len(fs.Functions); i++ {
+		if fs.Functions[i].EnclosingClass == "" {
+			fs.Functions[i].IsMethod = true
+		}
+	}
+}

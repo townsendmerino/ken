@@ -105,7 +105,18 @@ func walkJava(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enc
 				fs.appendCall(s, "", n, enclosingSymbol)
 			}
 		}
-		recurseChildrenJava(src, n, lang, enclosingClass, enclosingSymbol, fs)
+		// An anonymous class (`new Runnable() { … }`) has no name: its
+		// methods are methods of no class here, not of the class around it.
+		for i := range n.NamedChildCount() {
+			c := n.NamedChild(i)
+			if c != nil && c.Type(lang) == "class_body" {
+				before := len(fs.Functions)
+				walkJava(src, c, lang, "", enclosingSymbol, fs)
+				markAnonymousMethods(fs, before)
+				continue
+			}
+			walkJava(src, c, lang, enclosingClass, enclosingSymbol, fs)
+		}
 	case "throw_statement":
 		if name := javaThrowName(src, n, lang); name != "" {
 			fs.Raises = dedupAppend(fs.Raises, name)
