@@ -1492,25 +1492,6 @@ func wireDBTier2(ctx context.Context, logger *kenmcp.Logger, cache *kenmcp.Cache
 //
 // On URL-parse failure for the scheme'd case, returns "<redacted>"
 // rather than risking the original.
-// withModelDirs tells the MCP server which model directories this process
-// loads from, so its status tool reports on those rather than on the CLI's
-// KEN_MODEL_DIR / KEN_RERANK_MODEL_DIR.
-func withModelDirs(srvCfg *kenmcp.Config, cfg Config) {
-	srvCfg.EmbedModelDir = cfg.ModelDir
-	srvCfg.RerankModelDir = cfg.RerankModelDir
-}
-
-// redactURLUserinfo returns a clone URL with any userinfo (user:token@)
-// replaced by "REDACTED@", for the log.
-func redactURLUserinfo(s string) string {
-	u, err := url.Parse(s)
-	if err != nil || u.User == nil {
-		return s
-	}
-	u.User = nil
-	return strings.Replace(u.String(), "://", "://REDACTED@", 1)
-}
-
 func redactDSN(dsn string) string {
 	// Native driver DSN (no scheme): strip the userinfo. go-sql-driver's
 	// grammar is `[user[:password]@][net[(addr)]]/dbname[?params]` and it
@@ -1548,6 +1529,25 @@ func redactDSN(dsn string) string {
 		}
 	}
 	return u.String()
+}
+
+// withModelDirs tells the MCP server which model directories this process
+// loads from, so its status tool reports on those rather than on the CLI's
+// KEN_MODEL_DIR / KEN_RERANK_MODEL_DIR.
+func withModelDirs(srvCfg *kenmcp.Config, cfg Config) {
+	srvCfg.EmbedModelDir = cfg.ModelDir
+	srvCfg.RerankModelDir = cfg.RerankModelDir
+}
+
+// redactURLUserinfo returns a clone URL with any userinfo (user:token@)
+// replaced by "REDACTED@", for the log.
+func redactURLUserinfo(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.User == nil {
+		return s
+	}
+	u.User = nil
+	return strings.Replace(u.String(), "://", "://REDACTED@", 1)
 }
 
 // durOrOff renders a Go duration for log output, but renders the zero
