@@ -91,3 +91,20 @@ func TestCache_WaiterReturnsWhenOwnContextEnds(t *testing.T) {
 		t.Errorf("builds = %d, want 1 (the shared build is cached)", n)
 	}
 }
+
+// A build that fails with a context error of its own (an internal timeout),
+// while the caller's context is live, is reported, not retried.
+func TestCache_BuildsOwnTimeoutIsNotRetried(t *testing.T) {
+	var builds atomic.Int32
+	c := NewCache(4, func(ctx context.Context, source string) (*RepoBundle, func(), error) {
+		builds.Add(1)
+		return nil, nil, context.DeadlineExceeded
+	})
+	defer c.Close()
+	if _, err := c.GetBundle(context.Background(), t.TempDir()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+	if n := builds.Load(); n != 1 {
+		t.Errorf("builds = %d, want 1", n)
+	}
+}

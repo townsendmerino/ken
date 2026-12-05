@@ -264,9 +264,11 @@ func (c *Cache) GetBundle(ctx context.Context, source string) (*RepoBundle, erro
 	//
 	// A build is shared by every caller of the same key and runs under the
 	// context of the caller that started it. When that caller gives up, the
-	// build fails with its context error; a caller whose own context is still
-	// live retries (bounded by maxSharedCancelRetries) and, if it starts the
-	// next build itself, that build runs under its own context.
+	// build fails and is reported as errBuildStarterGone; a caller whose own
+	// context is still live retries (bounded by maxSharedCancelRetries) and,
+	// if it starts the next build itself, that build runs under its own
+	// context. A build that fails for any other reason, a timeout of its own
+	// included, is not retried.
 	purgeRetries, cancelRetries := 0, 0
 	for {
 		b, err := c.getBundleOnce(ctx, key)
@@ -274,7 +276,7 @@ func (c *Cache) GetBundle(ctx context.Context, source string) (*RepoBundle, erro
 		case err == errPurgedDuringBuild && purgeRetries < 1:
 			purgeRetries++
 			continue
-		case isContextError(err) && ctx.Err() == nil && cancelRetries < maxSharedCancelRetries:
+		case errors.As(err, new(*errBuildStarterGone)) && ctx.Err() == nil && cancelRetries < maxSharedCancelRetries:
 			cancelRetries++
 			continue
 		}
@@ -286,9 +288,14 @@ func (c *Cache) GetBundle(ctx context.Context, source string) (*RepoBundle, erro
 // another caller, one live caller sits through before reporting the error.
 const maxSharedCancelRetries = 3
 
-func isContextError(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
-}
+// errBuildStarterGone wraps a shared build's error when the build failed
+// after the context of the caller that started it ended: the failure says
+// nothing about the repository, so a caller with a live context retries.
+// It unwraps to the build's own error (context.Canceled, typically).
+type errBuildStarterGone struct{ err error }
+
+func (e *errBuildStarterGone) Error() string { return e.err.Error() }
+func (e *errBuildStarterGone) Unwrap() error { return e.err }
 
 func (c *Cache) getBundleOnce(ctx context.Context, key string) (*RepoBundle, error) {
 	c.mu.Lock()
@@ -320,6 +327,9 @@ func (c *Cache) getBundleOnce(ctx context.Context, key string) (*RepoBundle, err
 
 		bundle, cleanup, err := c.build(ctx, key)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, &errBuildStarterGone{err: err}
+			}
 			return nil, err
 		}
 		// M2 (code review §3): Index.Close() blocks draining the watcher
