@@ -108,7 +108,8 @@ func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 			if c == nil {
 				continue
 			}
-			if c.Type(lang) == "type_spec" {
+			// type_alias is `type A = B` (also inside a grouped `type ( … )`).
+			if t := c.Type(lang); t == "type_spec" || t == "type_alias" {
 				if cls := extractGoType(src, c, lang); cls.Name != "" {
 					cls.fillSpan(c)
 					cls.DocLine = goDocLine(src, c)

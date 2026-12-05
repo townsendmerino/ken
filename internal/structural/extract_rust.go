@@ -341,7 +341,14 @@ func rustUseTreeBoundNames(src []byte, n *gotreesitter.Node, lang *gotreesitter.
 		if alias := n.ChildByFieldName("alias", lang); alias != nil {
 			return []string{nodeText(src, alias)}
 		}
-	case "use_list", "scoped_use_list":
+	case "scoped_use_list":
+		// `std::collections::{HashMap, HashSet}`: the path binds nothing;
+		// the names come from the list.
+		if list := n.ChildByFieldName("list", lang); list != nil {
+			return rustUseTreeBoundNames(src, list, lang)
+		}
+		return nil
+	case "use_list":
 		var out []string
 		nc := n.NamedChildCount()
 		for i := range nc {

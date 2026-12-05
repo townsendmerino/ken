@@ -86,15 +86,30 @@ func walkCpp(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, encl
 			recurseChildrenCpp(src, body, lang, fn.EnclosingClass, sym, fs)
 		}
 	case "class_specifier", "struct_specifier", "union_specifier":
+		// Only a specifier with a body defines the type. Without one it
+		// names a type declared elsewhere — `struct point q;`, `static
+		// struct ops x = {…};`, a parameter, a forward `class Widget;` —
+		// and is not a definition.
+		body := n.ChildByFieldName("body", lang)
+		if body == nil {
+			return
+		}
 		cls := extractCppClass(src, n, lang)
 		if cls.Name != "" {
 			cls.fillSpan(n)
 			fs.Classes = append(fs.Classes, cls)
 		}
-		body := n.ChildByFieldName("body", lang)
-		if body != nil {
-			recurseChildrenCpp(src, body, lang, cls.Name, enclosingSymbol, fs)
+		recurseChildrenCpp(src, body, lang, cls.Name, enclosingSymbol, fs)
+	case "type_definition":
+		// `typedef struct { … } point;`: the struct has no name of its
+		// own, so the typedef's is the type's name. Its members are walked
+		// as before, outside any class.
+		if name := cppTypedefAnonName(src, n, lang); name != "" {
+			cls := ClassDef{Name: name}
+			cls.fillSpan(n)
+			fs.Classes = append(fs.Classes, cls)
 		}
+		recurseChildrenCpp(src, n, lang, enclosingClass, enclosingSymbol, fs)
 	case "namespace_definition":
 		// Recurse without changing enclosingClass.
 		body := n.ChildByFieldName("body", lang)
@@ -194,6 +209,28 @@ func extractCppFunc(src []byte, n *gotreesitter.Node, lang *gotreesitter.Languag
 // cppUnwrapDeclarator drills past wrappers (pointer_declarator,
 // reference_declarator, etc.) to the inner function_declarator. If
 // the input is already a function_declarator it's returned as-is.
+// cppTypedefAnonName returns the typedef name of a type_definition whose
+// type is a class, struct or union with a body and no name of its own
+// (`typedef struct { … } point;`), else "".
+func cppTypedefAnonName(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language) string {
+	t := n.ChildByFieldName("type", lang)
+	if t == nil {
+		return ""
+	}
+	switch t.Type(lang) {
+	case "class_specifier", "struct_specifier", "union_specifier":
+	default:
+		return ""
+	}
+	if t.ChildByFieldName("body", lang) == nil || t.ChildByFieldName("name", lang) != nil {
+		return ""
+	}
+	if d := n.ChildByFieldName("declarator", lang); d != nil && d.Type(lang) == "type_identifier" {
+		return nodeText(src, d)
+	}
+	return ""
+}
+
 func cppUnwrapDeclarator(n *gotreesitter.Node, lang *gotreesitter.Language) *gotreesitter.Node {
 	for n != nil {
 		switch n.Type(lang) {
