@@ -19,6 +19,31 @@ pre-built binaries.
 
 - **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
 
+### Fixed
+
+- **Live-schema chunks (`KEN_DB_DSN`):**
+  - A Postgres partial or covering index no longer shows its `WHERE (...)` / `INCLUDE (...)` clause inside the column list.
+  - Sampled Postgres `numeric`, `uuid`, `interval` and `time` cells render as their SQL text (`12.50`, not `{1250 -2 false finite true}`).
+  - A `mysql://` DSN with a bracketed IPv6 host (`[::1]:3307`) connects to that address.
+  - SQLite: a view written `CREATE VIEW v AS` + newline keeps its whole body.
+  - SQLite: user tables named `sqlite3_*` (or `sqlite` + any character) are indexed.
+  - SQLite: a foreign key naming its parent in different case (`REFERENCES users` for `Users`) resolves to the parent's real primary key.
+- **`.sql` file chunks:**
+  - MySQL backtick-quoted names (mysqldump output) are read as identifiers instead of producing a table named `` ` ``.
+  - `CREATE UNLOGGED TABLE`, `CREATE OR REPLACE TEMP|RECURSIVE VIEW`, `CREATE INDEX CONCURRENTLY`, a nameless `CREATE INDEX ON t (...)` and `ON ONLY` are indexed instead of skipped.
+  - The last statement of a file without a final `;` cites its real start line.
+- **Migration folding:**
+  - Replays files in version order, so unpadded `2_x.sql` runs before `10_x.sql`. Zero-padded and timestamp names fold as before.
+  - Replays the forward direction only: golang-migrate `*.down.sql` files and the down sections of Goose (`-- +goose Down`) and dbmate (`-- migrate:down`) files are skipped. Before, an in-file down section undid its own up section in the folded table.
+- **`THIRD_PARTY_LICENSES.md` lists modules linked only into the Windows binaries** (`github.com/Microsoft/go-winio`). `tools/gen-licenses` now takes the union over every release GOOS/GOARCH instead of the host's.
+
+### Internal
+
+- **Benchmark and measurement tools no longer report failures as numbers:**
+  - `tools/perf-startup-m2` pins `KEN_MCP_LOG_LEVEL=info`; at the default `warn` every launch was timed to its 30 s deadline. A launch that exits or times out is now an error, not a sample.
+  - `tools/rss-bench` treats an exited (zombie) server as gone instead of sampling it at 0 MiB.
+  - The contextbench parquet loader fails when its reader process fails, instead of returning the rows read so far as the whole task list.
+
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 
 ### Changed
