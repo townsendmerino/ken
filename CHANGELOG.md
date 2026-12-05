@@ -46,6 +46,15 @@ pre-built binaries.
   `KEN_MODEL_DIR` / `KEN_RERANK_MODEL_DIR` (else `~/.ken/model`), while ken-mcp loads from `KEN_MCP_MODEL_DIR` /
   `KEN_MCP_RERANK_MODEL_DIR`, so it could call a model missing while hybrid was being served, or the reverse. Servers
   built on `mcp.NewServer` can pass the directories through the new `Config.EmbedModelDir` / `Config.RerankModelDir`.
+- **`ken hook` exits 0 on a usage error.** An unknown flag or subcommand, or a bad `--timeout`/`--max`, used to exit 2, which Claude Code takes as a decision: every Edit/Write was refused (PreToolUse) or the turn held open (Stop). The usage text still goes to standard error, and a panic in the hook is recovered.
+- **Rename patches apply to files with no final newline.** `go_rename_plan`, `ts_rename_plan`, `py_rename_plan` and their `ken go|ts|py rename-plan` commands wrote a patch `git apply` rejected when a renamed line was within three lines of the end of such a file; the patch now carries `\ No newline at end of file`.
+- **A language server can no longer crash or hang ken.** A Content-Length too large for an int panicked ken-mcp (now: the session ends with an error, and messages and header lines are bounded); a server that stopped reading its input held a call past its deadline and `Close` for ever; and `Close` waited for a child of the server that kept its standard error open.
+- **The TypeScript and Python edit checks leave out a file the server refused in either pass.** A file refused before the edit had its existing errors reported as new ("WOULD NOT COMPILE"), and one refused after it had them counted as fixed; such a file is now listed as not asked about and the answer is incomplete.
+- **`go_check_edit`:** the `existing` errors are placed on their lines before the edit (they were on wrong lines when the edit moved lines in that file), and a file moved with `move_to` no longer reports the `go vet` problems it already had as new.
+- **The Go typed tools work on a repository path that is a symlink, one with an unreadable directory, and generated code with `//line` directives.** `go_references`, `go_implementations`, `go_rename_plan` and `go_uses` answered "no declaration" through a symlinked root (answers are still spelled relative to the path given), failed outright on any directory they could not read, and asked at the wrong line in goyacc-style output.
+- **`ken go rename-plan --patch FILE` leaves FILE alone when the plan is refused** (it was emptied).
+- **`ken hook stop` no longer drops an error it kept when more than 200 errors stand at the end of the turn.**
+- **Smaller Go typed tier fixes:** a pooled gopls started while the pool was closing is stopped; GOOS android, ios and illumos build configurations count `_linux`/`_darwin`/`_solaris` files and tags as the go command does; the answer cache tells answers of different engines (and `GoplsExact`) apart; and mypy's clean run reports the number of files it checked.
 
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 

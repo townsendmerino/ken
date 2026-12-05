@@ -601,7 +601,7 @@ func (r *Runner) annotateFile(hits []Hit) {
 			if fd.Recv != nil && len(fd.Recv.List) > 0 {
 				name = recvName(fd.Recv.List[0].Type) + "." + name
 			}
-			funcs = append(funcs, span{fset.Position(fd.Pos()).Line, fset.Position(fd.End()).Line, name})
+			funcs = append(funcs, span{fset.PositionFor(fd.Pos(), false).Line, fset.PositionFor(fd.End(), false).Line, name})
 		}
 	}
 	for i := range hits {
