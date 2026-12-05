@@ -64,7 +64,8 @@ type AdviseInputs struct {
 	// model-needing mode is configured but no model is present.
 	MCPMode string
 
-	// CachingDisabled is true when KEN_MCP_CACHE_SIZE == "0".
+	// CachingDisabled is true when KEN_MCP_CACHE_SIZE == "0" (ken-mcp then
+	// keeps only one repo's index).
 	CachingDisabled bool
 
 	// AutoFetchDisabled is true when KEN_MCP_AUTO_FETCH is explicitly falsey.
@@ -131,10 +132,10 @@ func Advise(in AdviseInputs) []Finding {
 			"unset KEN_ENRICH to re-enable (it's on by default)"})
 	}
 
-	// 5. Repo cache disabled.
+	// 5. Repo cache at its minimum (KEN_MCP_CACHE_SIZE=0 keeps one repo).
 	if in.CachingDisabled {
-		f = append(f, Finding{SeverityWarn, "Repo cache disabled",
-			"KEN_MCP_CACHE_SIZE=0 turns off the repo→index cache, so ken-mcp re-indexes on every request.",
+		f = append(f, Finding{SeverityWarn, "Repo cache at its minimum",
+			"KEN_MCP_CACHE_SIZE=0 keeps only one repo's index, so ken-mcp re-indexes whenever a request names a different repo than the last.",
 			"raise KEN_MCP_CACHE_SIZE (default 16)"})
 	}
 
