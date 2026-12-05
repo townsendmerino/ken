@@ -3,6 +3,8 @@ package sql
 import (
 	"bytes"
 	"io/fs"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -692,4 +694,125 @@ CREATE TABLE x (
 	// Newname has a space; renderer must re-quote it.
 	mustContain(t, body, `CONSTRAINT "weird name" UNIQUE (email)`)
 	mustNotContain(t, body, `CONSTRAINT bare_name`)
+}
+
+func foldedTableText(t *testing.T, files map[string]string) string {
+	t.Helper()
+	chunks, err := FoldMigrations(makeMigrationFS(files), "m", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range chunks {
+		if strings.Contains(c.Text, "-- folded from migrations") {
+			return c.Text
+		}
+	}
+	t.Fatalf("no folded table chunk in %+v", chunks)
+	return ""
+}
+
+// Unpadded numbered migrations replay in version order: lexically
+// 10_drop_status ran before 2_add_status, so a dropped column came back.
+func TestFoldMigrations_UnpaddedVersionsReplayNumerically(t *testing.T) {
+	got := foldedTableText(t, map[string]string{
+		"m/1_init.sql":         "CREATE TABLE users (id int);\n",
+		"m/2_add_status.sql":   "ALTER TABLE users ADD COLUMN status text;\n",
+		"m/10_drop_status.sql": "ALTER TABLE users DROP COLUMN status;\n",
+	})
+	if strings.Contains(got, "status") {
+		t.Fatalf("dropped column still in folded table:\n%s", got)
+	}
+}
+
+// Zero-padded, timestamp and Flyway names, and names that differ only after
+// the prefix, keep exactly the order sort.Strings gave them.
+func TestMigrationLess_EqualWidthNamesKeepLexicalOrder(t *testing.T) {
+	sets := [][]string{
+		{"0001_init.sql", "0002_users.sql", "0010_orders.sql", "0100_idx.sql", "0002_a.sql"},
+		{"20240101120000_init.sql", "20231231235959_seed.sql", "20240101120000_a.sql"},
+		{"V001__init.sql", "V010__b.sql", "V002__a.sql"},
+		{"README.sql", "notes.sql", "a.sql"}, // no numeric prefix: lexical
+	}
+	for _, set := range sets {
+		want := slices.Clone(set)
+		sort.Strings(want)
+		got := slices.Clone(set)
+		sort.Slice(got, func(i, j int) bool { return migrationLess(got[i], got[j]) })
+		if !slices.Equal(got, want) {
+			t.Errorf("migration order %v, want lexical %v", got, want)
+		}
+	}
+	unpadded := []string{"10_c.sql", "2_b.sql", "1_a.sql", "02_b2.sql"}
+	sort.Slice(unpadded, func(i, j int) bool { return migrationLess(unpadded[i], unpadded[j]) })
+	if want := []string{"1_a.sql", "02_b2.sql", "2_b.sql", "10_c.sql"}; !slices.Equal(unpadded, want) {
+		t.Errorf("unpadded order %v, want %v", unpadded, want)
+	}
+}
+
+// A zero-padded chain folds to the same chunks as before version ordering.
+func TestFoldMigrations_PaddedChainUnchanged(t *testing.T) {
+	got := foldedTableText(t, map[string]string{
+		"m/0001_init.sql":     "CREATE TABLE users (\n  id bigint PRIMARY KEY,\n  email text\n);\n",
+		"m/0002_status.sql":   "ALTER TABLE users ADD COLUMN status text NOT NULL;\n",
+		"m/0010_retype.sql":   "ALTER TABLE users ALTER COLUMN status TYPE varchar(16);\n",
+		"m/0011_rename.sql":   "ALTER TABLE users RENAME COLUMN email TO email_address;\n",
+		"m/0012_drop_old.sql": "ALTER TABLE users DROP COLUMN status;\nALTER TABLE users ADD COLUMN state varchar(16);\n",
+	})
+	want := "-- file: m/0001_init.sql\n-- folded from migrations\nTABLE users\n" +
+		"  id  bigint PRIMARY KEY\n  email_address  text\n  state  varchar(16)\n"
+	if got != want {
+		t.Fatalf("folded:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Only the forward direction is replayed: golang-migrate's .down.sql files
+// and the down sections of Goose / dbmate files are rollbacks.
+func TestFoldMigrations_SkipsDownMigrations(t *testing.T) {
+	chunks, err := FoldMigrations(makeMigrationFS(map[string]string{
+		"m/000001_init.up.sql":         "CREATE TABLE users (id int);\n",
+		"m/000001_init.down.sql":       "DROP TABLE users;\n",
+		"m/000002_add_status.up.sql":   "ALTER TABLE users ADD COLUMN status text;\n",
+		"m/000002_add_status.down.sql": "ALTER TABLE users DROP COLUMN status;\n",
+	}), "m", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chunks) != 1 || !strings.Contains(chunks[0].Text, "  status  text\n") {
+		t.Fatalf("want one folded table with status, got %+v", chunks)
+	}
+
+	for _, dir := range [][2]string{{"-- +goose Up", "-- +goose Down"}, {"-- migrate:up", "-- migrate:down"}} {
+		up, down := dir[0], dir[1]
+		got := foldedTableText(t, map[string]string{
+			"m/00001_init.sql":       up + "\nCREATE TABLE users (id int);\n" + down + "\nDROP TABLE users;\n",
+			"m/00002_add_status.sql": up + "\n-- +goose StatementBegin\nALTER TABLE users ADD COLUMN status text;\n-- +goose StatementEnd\n\n" + down + "\nALTER TABLE users DROP COLUMN status;\n",
+		})
+		if !strings.Contains(got, "  status  text\n") {
+			t.Errorf("%s: down section undid the up section:\n%s", down, got)
+		}
+	}
+}
+
+func TestUpSectionsOnly_KeepsLineNumbers(t *testing.T) {
+	in := "-- +goose Up\nCREATE TABLE a (x int);\n-- +goose Down\nDROP TABLE a;\n-- +goose Up\nCREATE TABLE b (y int);\n"
+	out := string(upSectionsOnly([]byte(in)))
+	want := "-- +goose Up\nCREATE TABLE a (x int);\n\n\n-- +goose Up\nCREATE TABLE b (y int);\n"
+	if out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+	if plain := []byte("CREATE TABLE a (x int);\n"); string(upSectionsOnly(plain)) != string(plain) {
+		t.Fatal("file without markers changed")
+	}
+}
+
+// IsMigrationDir and FoldMigrations agree on what counts: one up/down pair
+// is a single forward migration, not a chain.
+func TestIsMigrationDir_IgnoresDownFiles(t *testing.T) {
+	fsys := makeMigrationFS(map[string]string{
+		"m/000001_init.up.sql":   "CREATE TABLE users (id int);\n",
+		"m/000001_init.down.sql": "DROP TABLE users;\n",
+	})
+	if IsMigrationDir(fsys, "m") {
+		t.Fatal("one up/down pair reported as a migration chain")
+	}
 }

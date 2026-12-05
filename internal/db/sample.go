@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"strings"
@@ -190,6 +191,13 @@ WHERE c.relkind = 'r'
 // Bytes get a small lossy fingerprint ("<N bytes>") rather than the
 // raw content — embedding base64 of an arbitrary BLOB in every chunk
 // would inflate the index for no retrieval benefit.
+//
+// pgx's rows.Values() hands back its own decoded types for several
+// common columns: uuid as [16]byte, numeric / interval / time and others
+// as pgtype structs. Formatted with %v those print as Go internals
+// ("{1250 -2 false finite true}"), so a uuid is rendered in its canonical
+// text form and any driver.Valuer is rendered through Value(), which for
+// pgtype values is the PostgreSQL text form ("12.50", "1 day 02:00:00").
 func formatCell(v any) string {
 	if v == nil {
 		return "NULL"
@@ -199,6 +207,17 @@ func formatCell(v any) string {
 		return fmt.Sprintf("<%d bytes>", len(x))
 	case string:
 		return x
+	case [16]byte:
+		return fmt.Sprintf("%x-%x-%x-%x-%x", x[0:4], x[4:6], x[6:8], x[8:10], x[10:16])
+	case driver.Valuer:
+		dv, err := x.Value()
+		if err != nil {
+			return fmt.Sprintf("%v", v)
+		}
+		if _, again := dv.(driver.Valuer); again {
+			return fmt.Sprintf("%v", dv)
+		}
+		return formatCell(dv)
 	default:
 		return fmt.Sprintf("%v", v)
 	}

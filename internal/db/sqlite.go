@@ -177,10 +177,12 @@ func introspectSQLite(ctx context.Context, conn *sql.DB, opts Options) (*schemaS
 	if err != nil {
 		return nil, fmt.Errorf("list tables: %w", err)
 	}
+	// Keyed by lower-cased name: SQLite identifiers are case-insensitive, so
+	// `REFERENCES users` names the table declared as `Users`.
 	tableMap := make(map[string]*tableDef, len(tables))
 	for i := range tables {
 		t := &tables[i]
-		tableMap[qualifiedKey(t.schema, t.name)] = t
+		tableMap[sqliteTableKey(t.name)] = t
 	}
 
 	// Pass 1: columns + indexes for EVERY table first, so every table's PK
@@ -229,7 +231,10 @@ func sqliteListTables(ctx context.Context, conn *sql.DB) ([]tableDef, error) {
 	const q = `
 SELECT name FROM sqlite_schema
 WHERE type = 'table'
-  AND name NOT LIKE 'sqlite_%'
+  -- sqlite_ is SQLite's reserved prefix for its internal tables. '_' is a
+  -- LIKE wildcard, so it is escaped: unescaped, user tables such as
+  -- sqlite3_settings were excluded too.
+  AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
 ORDER BY name;`
 	rows, err := conn.QueryContext(ctx, q)
 	if err != nil {
@@ -399,7 +404,7 @@ func sqliteFillForeignKeys(ctx context.Context, conn *sql.DB, t *tableDef, table
 			// fabricating a column name the parent doesn't have is wrong data
 			// presented confidently, which is worse than omission).
 			toColStr = ""
-			if rt, ok := tableMap[qualifiedKey("", refTable)]; ok {
+			if rt, ok := tableMap[sqliteTableKey(refTable)]; ok {
 				for i := range rt.columns {
 					if rt.columns[i].isPrimaryKey {
 						toColStr = rt.columns[i].name
@@ -419,7 +424,7 @@ func sqliteFillForeignKeys(ctx context.Context, conn *sql.DB, t *tableDef, table
 			}
 		}
 		// Inverse: ref table sees "FK referenced by: <fromTable>(<fromCol>)".
-		if rt, ok := tableMap[qualifiedKey("", refTable)]; ok {
+		if rt, ok := tableMap[sqliteTableKey(refTable)]; ok {
 			rt.fkReferenced = append(rt.fkReferenced, fkRef{
 				fromSchema: "",
 				fromTable:  t.name,
@@ -452,16 +457,56 @@ ORDER BY name;`
 			// Strip the leading "CREATE VIEW <name> AS " preamble so the
 			// rendered chunk shows just the body — matches the Postgres
 			// information_schema.views shape.
-			def := strings.TrimSpace(body.String)
-			lower := strings.ToLower(def)
-			if i := strings.Index(lower, " as "); i >= 0 {
-				def = strings.TrimSpace(def[i+4:])
-			}
-			v.definition = def
+			v.definition = sqliteViewBody(body.String)
 		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// sqliteViewBody returns the SELECT body of a CREATE VIEW statement as
+// stored in sqlite_schema.sql: everything after the preamble's AS keyword.
+// The keyword is found as a standalone word outside quoted identifiers and
+// outside the optional (column-list), with any whitespace around it —
+// "AS\n" ends the preamble as surely as " AS ". The preamble
+// (CREATE [TEMP] VIEW [IF NOT EXISTS] [schema.]name [(cols)]) contains no
+// other bare AS, so the first match is the right one. If none is found the
+// whole statement is returned trimmed.
+func sqliteViewBody(sql string) string {
+	def := strings.TrimSpace(sql)
+	depth := 0
+	for i := 0; i < len(def); i++ {
+		c := def[i]
+		switch {
+		case c == '"' || c == '`' || c == '\'' || c == '[':
+			closing := c
+			if c == '[' {
+				closing = ']'
+			}
+			j := i + 1
+			for j < len(def) && def[j] != closing {
+				j++
+			}
+			i = j
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0 && (c == 'a' || c == 'A') && i+1 < len(def) && (def[i+1] == 's' || def[i+1] == 'S'):
+			before := i == 0 || !sqliteIdentByte(def[i-1])
+			after := i+2 == len(def) || !sqliteIdentByte(def[i+2])
+			if before && after {
+				return strings.TrimSpace(def[i+2:])
+			}
+		}
+	}
+	return def
+}
+
+func sqliteIdentByte(c byte) bool {
+	return c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
 }
 
 // sqliteAppendSamples is the SQLite analogue of sample.go's
@@ -547,6 +592,20 @@ func sqliteAppendSamples(ctx context.Context, conn *sql.DB, snap *schemaSnapshot
 // SQL-standard form. Doubles any embedded `"` per the standard.
 func sqliteQuoteIdent(name string) string {
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+}
+
+// sqliteTableKey is the tableMap key for a SQLite table name. SQLite
+// compares identifiers ASCII-case-insensitively.
+// strings.ToLower would also fold non-ASCII letters, which SQLite treats
+// as distinct.
+func sqliteTableKey(name string) string {
+	b := []byte(name)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	return string(b)
 }
 
 // qualifiedKey returns a map key that's unique per (schema, name)

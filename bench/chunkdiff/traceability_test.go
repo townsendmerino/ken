@@ -27,7 +27,7 @@ import (
 	// chunkers transitively (ADR-023 binary-size seam), so a bench
 	// that wants them must ask.
 	_ "github.com/townsendmerino/aikit/chunk/regex"
-	_ "github.com/townsendmerino/aikit/chunk/treesitter"
+	"github.com/townsendmerino/aikit/chunk/treesitter"
 
 	"github.com/townsendmerino/aikit/chunk"
 	"github.com/townsendmerino/ken/bench/internal/benchenv"
@@ -35,8 +35,19 @@ import (
 	"github.com/townsendmerino/ken/internal/repo"
 )
 
+// corpusParseTimeoutMicros bounds each treesitter parse in the corpus
+// sweep. The chunker's default is a 1 s wall-clock timeout, after which a
+// file falls back to line chunking, so on a loaded machine the chunk and
+// split counts changed from run to run. 30 s is far above any parse in the
+// corpus and still stops a parse that never ends.
+const corpusParseTimeoutMicros = 30_000_000
+
 func TestTraceability_SembleCorpus(t *testing.T) {
 	benchenv.ApplyParseBudget(0) // KEN_ENRICH_FILE_BUDGET_MS, when set
+	if prev, err := chunk.Get("treesitter"); err == nil {
+		t.Cleanup(func() { chunk.Register("treesitter", prev) })
+	}
+	chunk.Register("treesitter", treesitter.New(treesitter.WithParseTimeoutMicros(corpusParseTimeoutMicros)))
 	corpusRoot := os.Getenv("KEN_SEMBLE_CORPUS_ROOT")
 	if corpusRoot == "" {
 		corpusRoot = filepath.Join(os.Getenv("HOME"), ".cache", "semble-bench")
@@ -251,6 +262,39 @@ func TestDefinitionSpans_DropsUnrecordedSpans(t *testing.T) {
 	}
 	if rep.LeafDefs != 1 || rep.SplitDefs != 0 {
 		t.Errorf("got leaf=%d split=%d, want 1 and 0", rep.LeafDefs, rep.SplitDefs)
+	}
+}
+
+// A nested class (Django's `class Meta:`) or a function nested inside a
+// top-level function is part of one symbol; MIXED is documented as
+// counting top-level definitions only.
+func TestDefinitionSpans_NestedDefinitionsAreNotTopLevel(t *testing.T) {
+	cases := map[string]string{
+		"nested class":  "class Article:\n    title = 1\n\n    class Meta:\n        ordering = 1\n",
+		"nested func":   "def outer():\n    def inner():\n        return 1\n    return inner\n",
+		"class in func": "def make():\n    class Local:\n        pass\n    return Local\n",
+	}
+	for name, src := range cases {
+		rep, ok := Analyze("regex", "models.py", []byte(src))
+		if !ok {
+			t.Fatalf("%s: not analyzed", name)
+		}
+		if rep.TopLevelDefs != 1 || rep.MixedChunks != 0 {
+			t.Errorf("%s: TopLevelDefs=%d MixedChunks=%d, want 1 and 0", name, rep.TopLevelDefs, rep.MixedChunks)
+		}
+	}
+}
+
+// Two sibling top-level definitions are still two, and still MIXED when
+// one chunk holds both.
+func TestDefinitionSpans_SiblingsStayTopLevel(t *testing.T) {
+	src := "def a():\n    return 1\n\ndef b():\n    return 2\n"
+	rep, ok := Analyze("regex", "x.py", []byte(src))
+	if !ok {
+		t.Fatal("not analyzed")
+	}
+	if rep.TopLevelDefs != 2 {
+		t.Errorf("TopLevelDefs=%d, want 2", rep.TopLevelDefs)
 	}
 }
 

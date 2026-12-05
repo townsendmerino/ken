@@ -311,6 +311,11 @@ func TestExtractIndexColumns(t *testing.T) {
 		"CREATE INDEX foo ON x.y USING gin (to_tsvector('english', body))": "to_tsvector('english', body)",
 		"CREATE INDEX x ON t (a, b, c)":                                    "a, b, c",
 		"CREATE INDEX x ON t":                                              "",
+		// Partial / covering / storage-parameter indexes: the clause after
+		// the column list is not part of it.
+		"CREATE UNIQUE INDEX users_email_live ON public.users USING btree (email) WHERE (deleted_at IS NULL)": "email",
+		"CREATE INDEX orders_cust ON public.orders USING btree (customer_id) INCLUDE (total, placed_at)":      "customer_id",
+		"CREATE INDEX t_ab ON public.t USING btree (lower((a)::text), b) WITH (fillfactor='70')":              "lower((a)::text), b",
 	}
 	for in, want := range cases {
 		if got := extractIndexColumns(in); got != want {

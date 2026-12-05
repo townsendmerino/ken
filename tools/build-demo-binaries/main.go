@@ -35,9 +35,9 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	out := filepath.Join(os.TempDir(), "ken-demo-binaries-"+time.Now().Format("20060102"))
-	if len(os.Args) > 1 {
-		out = os.Args[1]
+	out, err := outputDir(os.Args[1:], time.Now())
+	if err != nil {
+		fatal(err)
 	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		fatal(err)
@@ -99,6 +99,20 @@ func main() {
 	}
 	fmt.Print(sums.String())
 	fmt.Printf("\nDone. Upload contents of %s to the GitHub release.\n", out)
+}
+
+// outputDir resolves the output directory from the command-line arguments
+// (default: <tmp>/ken-demo-binaries-<date>) to an absolute path. It must be
+// absolute: `go build -o` runs with the repo root as its working directory
+// while this process creates the directory and reads the binary back from
+// its own, so a relative path named two different places whenever the tool
+// was run from anywhere but the repo root.
+func outputDir(args []string, now time.Time) (string, error) {
+	out := filepath.Join(os.TempDir(), "ken-demo-binaries-"+now.Format("20060102"))
+	if len(args) > 0 {
+		out = args[0]
+	}
+	return filepath.Abs(out)
 }
 
 // tarGz writes a single-file .tar.gz at archive containing srcPath under the

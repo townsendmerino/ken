@@ -9,9 +9,9 @@ package sql
 // users have?" an agent must read all N+1 chunks and replay them.
 //
 // FoldMigrations replays this in-memory: parse the .sql files in a
-// migration directory in lexical order, apply each ALTER to the in-memory
-// column list of the referenced CREATE TABLE, then emit ONE chunk per
-// table reflecting the final state. Indexes inside the migration dir are
+// migration directory in version order (numeric prefix; forward direction
+// only), apply each ALTER to the in-memory column list of the referenced
+// CREATE TABLE, then emit ONE chunk per table reflecting the final state. Indexes inside the migration dir are
 // folded into their target's table chunk; views are emitted standalone.
 //
 // Scope (lightweight ALTER replay):
@@ -69,12 +69,19 @@ import (
 // "is this a migration directory" half of the surface. fold.go retains
 // the replay machinery FoldMigrations drives.
 
-// FoldMigrations reads every .sql file in dir (inside fsys) in lexical
-// order, replays CREATE TABLE / ALTER TABLE / CREATE INDEX / CREATE VIEW
-// statements into an in-memory schema state, and returns the rendered
-// chunks for that final state. Files in dir that don't match a
-// migration naming pattern are skipped silently (test fixtures, READMEs,
-// downgrade scripts named without numeric prefixes, etc.).
+// FoldMigrations reads every .sql file in dir (inside fsys) in migration
+// order — by the numeric version prefix, as the migration tools apply them
+// (so 2_x runs before 10_x), with the file name breaking ties — replays
+// CREATE TABLE / ALTER TABLE / CREATE INDEX / CREATE VIEW statements into
+// an in-memory schema state, and returns the rendered chunks for that
+// final state. For zero-padded and fixed-width timestamp names this is the
+// same as lexical order. Files in dir that don't match a migration naming
+// pattern are skipped silently (test fixtures, READMEs, downgrade scripts
+// named without numeric prefixes, etc.).
+//
+// Only the forward direction is replayed: golang-migrate's NNN_x.down.sql
+// files are skipped, and inside a file the down section of a Goose
+// (`-- +goose Down`) or dbmate (`-- migrate:down`) migration is ignored.
 //
 // Statements that can't be folded (out-of-scope action types, unknown
 // columns, missing CREATE TABLE for an ALTER) are logged to logger and
@@ -104,7 +111,7 @@ func FoldMigrations(fsys fs.FS, dir string, logger io.Writer) ([]chunk.Chunk, er
 		}
 		name := e.Name()
 		idx := classifyMigrationName(name)
-		if idx < 0 {
+		if idx < 0 || isDownMigrationFile(name) {
 			continue
 		}
 		counts[idx]++
@@ -127,7 +134,7 @@ func FoldMigrations(fsys fs.FS, dir string, logger io.Writer) ([]chunk.Chunk, er
 			dir, counts[dominantIdx], n)
 	}
 	ordered := classified[dominantIdx]
-	sort.Strings(ordered)
+	sort.Slice(ordered, func(i, j int) bool { return migrationLess(ordered[i], ordered[j]) })
 
 	state := newFoldState()
 
@@ -138,10 +145,96 @@ func FoldMigrations(fsys fs.FS, dir string, logger io.Writer) ([]chunk.Chunk, er
 			fmt.Fprintf(logger, "sql.FoldMigrations: read %s: %v\n", relPath, err)
 			continue
 		}
-		state.consumeFile(relPath, data, logger)
+		state.consumeFile(relPath, upSectionsOnly(data), logger)
 	}
 
 	return state.render(), nil
+}
+
+// isDownMigrationFile reports whether name is the rollback half of a
+// golang-migrate pair (NNN_title.down.sql). Replaying it would apply the
+// rollback to the schema being folded.
+func isDownMigrationFile(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".down.sql")
+}
+
+// migrationVersion returns the numeric version prefix of a migration file
+// name (Flyway's leading V dropped) with leading zeros trimmed, so that two
+// versions compare numerically by (length, bytes) without overflowing on
+// 14-digit timestamps.
+func migrationVersion(name string) string {
+	s := strings.TrimPrefix(name, "V")
+	end := 0
+	for end < len(s) && s[end] >= '0' && s[end] <= '9' {
+		end++
+	}
+	return strings.TrimLeft(s[:end], "0")
+}
+
+// migrationLess orders migration file names by numeric version, then by
+// name. Equal-width names (zero-padded, timestamps) sort exactly as
+// sort.Strings would; unpadded ones sort 2_x before 10_x.
+func migrationLess(a, b string) bool {
+	va, vb := migrationVersion(a), migrationVersion(b)
+	if len(va) != len(vb) {
+		return len(va) < len(vb)
+	}
+	if va != vb {
+		return va < vb
+	}
+	return a < b
+}
+
+// upSectionsOnly blanks the down sections of a migration file that keeps
+// both directions in one file: Goose (`-- +goose Up` / `-- +goose Down`)
+// and dbmate (`-- migrate:up` / `-- migrate:down`). A section runs from its
+// marker line to the next marker. Blanked lines keep their newline so line
+// numbers of the remaining statements are unchanged. Files without markers
+// are returned as-is.
+func upSectionsOnly(data []byte) []byte {
+	lines := strings.SplitAfter(string(data), "\n")
+	down := false
+	changed := false
+	for i, ln := range lines {
+		switch migrationSectionMarker(ln) {
+		case "up":
+			down = false
+			continue
+		case "down":
+			down = true
+		}
+		if down {
+			changed = true
+			if strings.HasSuffix(ln, "\n") {
+				lines[i] = "\n"
+			} else {
+				lines[i] = ""
+			}
+		}
+	}
+	if !changed {
+		return data
+	}
+	return []byte(strings.Join(lines, ""))
+}
+
+// migrationSectionMarker classifies a line as a Goose / dbmate direction
+// marker: "up", "down", or "" for any other line.
+func migrationSectionMarker(line string) string {
+	t := strings.ToLower(strings.TrimSpace(line))
+	if !strings.HasPrefix(t, "--") {
+		return ""
+	}
+	t = strings.TrimSpace(strings.TrimPrefix(t, "--"))
+	switch {
+	case t == "+goose up" || strings.HasPrefix(t, "+goose up "),
+		t == "migrate:up" || strings.HasPrefix(t, "migrate:up "):
+		return "up"
+	case t == "+goose down" || strings.HasPrefix(t, "+goose down "),
+		t == "migrate:down" || strings.HasPrefix(t, "migrate:down "):
+		return "down"
+	}
+	return ""
 }
 
 // foldedTable is the in-memory representation of a table being assembled
@@ -355,8 +448,8 @@ func applyRename(t *foldedTable, tokens []token, srcFile string, line int, logge
 				srcFile, line)
 			return false
 		}
-		oldName := strings.Trim(tokens[2].text, `"`)
-		newName := strings.Trim(tokens[4].text, `"`)
+		oldName := unquoteIdent(tokens[2].text)
+		newName := unquoteIdent(tokens[4].text)
 		if !applyColumnRename(t, oldName, newName) {
 			fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: RENAME COLUMN %q not found on %s; preserved as per-file chunk\n",
 				srcFile, line, oldName, t.name)
@@ -375,8 +468,8 @@ func applyRename(t *foldedTable, tokens []token, srcFile string, line int, logge
 				srcFile, line)
 			return false
 		}
-		oldName := strings.Trim(tokens[2].text, `"`)
-		newName := strings.Trim(tokens[4].text, `"`)
+		oldName := unquoteIdent(tokens[2].text)
+		newName := unquoteIdent(tokens[4].text)
 		if !applyConstraintRename(t, oldName, newName) {
 			fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: RENAME CONSTRAINT %q not found on %s; preserved as per-file chunk\n",
 				srcFile, line, oldName, t.name)
@@ -418,7 +511,7 @@ func applyAdd(t *foldedTable, action string, tokens []token, srcFile string, lin
 			fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: ADD COLUMN missing name\n", srcFile, line)
 			return false
 		}
-		name := strings.Trim(tokens[i].text, `"`)
+		name := unquoteIdent(tokens[i].text)
 		// IF NOT EXISTS — if the column already exists, treat as no-op success.
 		if findColumn(t, name) >= 0 {
 			return true
@@ -466,7 +559,7 @@ func applyDrop(t *foldedTable, tokens []token, srcFile string, line int, logger 
 			fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: DROP COLUMN missing name\n", srcFile, line)
 			return false
 		}
-		name := strings.Trim(tokens[i].text, `"`)
+		name := unquoteIdent(tokens[i].text)
 		idx := findColumn(t, name)
 		if idx < 0 {
 			fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: DROP COLUMN %q not found on %s; preserved as per-file chunk\n",
@@ -484,7 +577,7 @@ func applyDrop(t *foldedTable, tokens []token, srcFile string, line int, logger 
 			fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: DROP CONSTRAINT missing name\n", srcFile, line)
 			return false
 		}
-		name := strings.Trim(tokens[i].text, `"`)
+		name := unquoteIdent(tokens[i].text)
 		removed := false
 		filtered := t.constraints[:0]
 		for _, c := range t.constraints {
@@ -493,7 +586,7 @@ func applyDrop(t *foldedTable, tokens []token, srcFile string, line int, logger 
 			// rest of the constraint text.
 			if len(ctoks) >= 2 &&
 				strings.EqualFold(ctoks[0].text, "CONSTRAINT") &&
-				strings.EqualFold(strings.Trim(ctoks[1].text, `"`), name) {
+				strings.EqualFold(unquoteIdent(ctoks[1].text), name) {
 				removed = true
 				continue
 			}
@@ -518,7 +611,7 @@ func applyAlterColumn(t *foldedTable, action string, tokens []token, srcFile str
 		fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: unsupported ALTER subject %q\n", srcFile, line, action)
 		return false
 	}
-	colName := strings.Trim(tokens[2].text, `"`)
+	colName := unquoteIdent(tokens[2].text)
 	idx := findColumn(t, colName)
 	if idx < 0 {
 		fmt.Fprintf(logger, "sql.FoldMigrations: %s:%d: ALTER COLUMN %q not found on %s; preserved as per-file chunk\n",
@@ -594,7 +687,7 @@ func renderFoldedTableChunk(t *foldedTable) chunk.Chunk {
 			if idx.unique {
 				prefix = "  UNIQUE INDEX"
 			}
-			fmt.Fprintf(&b, "%s %s ON (%s)\n", prefix, idx.name, idx.columns)
+			fmt.Fprintf(&b, "%s ON (%s)\n", indexHead(prefix, idx.name), idx.columns)
 		}
 	}
 	return chunk.Chunk{

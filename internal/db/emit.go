@@ -151,19 +151,33 @@ func columnModifiers(c columnDef) string {
 
 // extractIndexColumns pulls the column list out of a pg_indexes.indexdef
 // string. The indexdef is a literal CREATE INDEX statement Postgres
-// would emit; we grab the substring inside the outermost parentheses.
-// Returns "" if no parentheses are found (shouldn't happen for valid
-// indexes, but defensively avoid panicking).
+// would emit; the column list is the first parenthesized group, taken up
+// to its MATCHING ')'. Anything after it — a partial index's
+// `WHERE (...)`, `INCLUDE (...)`, `WITH (...)` — is not part of the
+// column list. Quotes are not tracked: the MySQL and SQLite engines build
+// this string from unquoted catalog names, where a stray quote character
+// in a name would otherwise swallow the rest of the string. Returns "" if
+// there is no balanced group.
 func extractIndexColumns(indexdef string) string {
-	open := strings.Index(indexdef, "(")
-	if open < 0 {
-		return ""
+	open, depth := -1, 0
+	for i := 0; i < len(indexdef); i++ {
+		switch indexdef[i] {
+		case '(':
+			if open < 0 {
+				open = i
+			}
+			depth++
+		case ')':
+			if open < 0 {
+				continue
+			}
+			depth--
+			if depth == 0 {
+				return strings.TrimSpace(indexdef[open+1 : i])
+			}
+		}
 	}
-	closeIdx := strings.LastIndex(indexdef, ")")
-	if closeIdx < 0 || closeIdx <= open {
-		return ""
-	}
-	return strings.TrimSpace(indexdef[open+1 : closeIdx])
+	return ""
 }
 
 // renderViewChunk produces a VIEW chunk with the body truncated at

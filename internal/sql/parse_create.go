@@ -100,7 +100,12 @@ func parseCreateTable(s statement) (tableDef, bool) {
 	}, true
 }
 
-// parseCreateIndex parses CREATE [UNIQUE] INDEX [IF NOT EXISTS] <name> ON <table> (<cols>).
+// parseCreateIndex parses
+//
+//	CREATE [UNIQUE] INDEX [CONCURRENTLY] [[IF NOT EXISTS] <name>] ON [ONLY] <table> [USING <method>] (<cols>)
+//
+// The name is optional in Postgres (the server generates one); a nameless
+// index gets an empty indexDef.name.
 func parseCreateIndex(s statement) (indexDef, bool) {
 	tokens := tokenize(s.body)
 	i := 0
@@ -117,18 +122,27 @@ func parseCreateIndex(s statement) (indexDef, bool) {
 		return indexDef{}, false
 	}
 	i++
+	if nextEqIgnoreCase(tokens, i, "CONCURRENTLY") {
+		i++
+	}
 	if matchSeqIgnoreCase(tokens, i, "IF", "NOT", "EXISTS") {
 		i += 3
 	}
 	if i >= len(tokens) {
 		return indexDef{}, false
 	}
-	name := tokens[i].text
-	i++
+	name := ""
+	if !nextEqIgnoreCase(tokens, i, "ON") {
+		name = tokens[i].text
+		i++
+	}
 	if !nextEqIgnoreCase(tokens, i, "ON") {
 		return indexDef{}, false
 	}
 	i++
+	if nextEqIgnoreCase(tokens, i, "ONLY") {
+		i++
+	}
 	if i >= len(tokens) {
 		return indexDef{}, false
 	}
@@ -247,9 +261,10 @@ func splitTableInner(inner []byte) (cols []columnDef, constraints []string) {
 		name := tokens[0].text
 		// Schema-or-quoted names: a column won't typically be qualified
 		// inside a CREATE TABLE body, but the quoted form `"weird name"`
-		// shows up. Strip the quotes for the name field; keep the rest
-		// verbatim (whitespace-collapsed).
-		name = strings.Trim(name, `"`)
+		// shows up, and MySQL dumps quote every name with backticks. Strip
+		// the quotes for the name field; keep the rest verbatim
+		// (whitespace-collapsed).
+		name = unquoteIdent(name)
 		rest := ""
 		if len(tokens) > 1 {
 			restStart := tokens[1].start
@@ -258,6 +273,13 @@ func splitTableInner(inner []byte) (cols []columnDef, constraints []string) {
 		cols = append(cols, columnDef{name: name, rest: rest})
 	}
 	return cols, constraints
+}
+
+// unquoteIdent strips the identifier quotes ("..." or `...`) from a
+// column or constraint name token so names compare and render the same
+// however the source quoted them.
+func unquoteIdent(s string) string {
+	return strings.Trim(s, "\"`")
 }
 
 func isConstraintKeyword(tok string) bool {
@@ -313,7 +335,7 @@ func splitTopLevelCommas(body []byte) [][]byte {
 			i = j
 		case c == '\'':
 			i = skipSingleQuoted(body, i)
-		case c == '"':
+		case c == '"' || c == '`':
 			i = skipDoubleQuoted(body, i)
 		case c == '$':
 			if end, ok := skipDollarQuoted(body, i); ok {
@@ -378,7 +400,7 @@ func matchParen(body []byte, openIdx int) int {
 			}
 		case c == '\'':
 			i = skipSingleQuoted(body, i)
-		case c == '"':
+		case c == '"' || c == '`':
 			i = skipDoubleQuoted(body, i)
 		case c == '$':
 			if end, ok := skipDollarQuoted(body, i); ok {

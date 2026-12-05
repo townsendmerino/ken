@@ -34,6 +34,9 @@ var directExecFiles = map[string]int{
 	"cmd/ken-mcp-docs/main_test.go": 1,
 	// Runs `sh -c "exit 0"` to measure a child's peak RSS.
 	"tools/peakrss/main_test.go": 1,
+	// Starts `true` and leaves it unreaped to read a zombie's
+	// /proc/<pid>/status.
+	"tools/rss-bench/main_linux_test.go": 1,
 }
 
 func TestSubprocessTestsUseTestenv(t *testing.T) {

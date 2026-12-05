@@ -105,11 +105,11 @@ func splitStatements(source []byte) []statement {
 			continue
 		}
 
-		// Double-quoted identifier. Same newline-catch-up as the
-		// single-quote case — quoted identifiers can legally span
-		// lines (e.g. `"weird\nname"`) and the line counter must
-		// advance with them.
-		if c == '"' {
+		// Quoted identifier: "..." (standard) or `...` (MySQL). Same
+		// newline-catch-up as the single-quote case — quoted identifiers
+		// can legally span lines (e.g. `"weird\nname"`) and the line
+		// counter must advance with them.
+		if c == '"' || c == '`' {
 			end := skipDoubleQuoted(source, i)
 			curLine += countNewlines(source[i:end])
 			i = end
@@ -167,12 +167,14 @@ func splitStatements(source []byte) []statement {
 	if stmtStart != -1 && stmtStart < n {
 		body := bytes.TrimRight(source[stmtStart:], " \t\r\n")
 		if len(body) > 0 {
+			// Counted from the start, not back from curLine: curLine has
+			// also counted the newlines trimmed off the end of the file.
 			out = append(out, statement{
 				kind:      classifyStatement(body),
 				body:      body,
 				start:     stmtStart,
 				end:       stmtStart + len(body),
-				startLine: curLine - countNewlines(body),
+				startLine: 1 + countNewlines(source[:stmtStart]),
 			})
 		}
 	}
@@ -230,14 +232,20 @@ func skipSingleQuoted(source []byte, i int) int {
 	return n
 }
 
-// skipDoubleQuoted is skipSingleQuoted for `"..."` quoted identifiers.
-// Handles `""` as an escaped quote inside an identifier.
+// skipDoubleQuoted is skipSingleQuoted for quoted identifiers. The quote
+// character is source[i]: `"` for standard SQL identifiers, or the
+// backtick MySQL / MariaDB / SQLite use (mysqldump quotes every name with
+// it). A doubled quote character is an escaped literal one inside the
+// identifier. Only called where source[i] is outside strings and
+// comments, so a backtick inside a Postgres string literal or comment
+// never reaches it.
 func skipDoubleQuoted(source []byte, i int) int {
 	n := len(source)
+	q := source[i]
 	j := i + 1
 	for j < n {
-		if source[j] == '"' {
-			if j+1 < n && source[j+1] == '"' {
+		if source[j] == q {
+			if j+1 < n && source[j+1] == q {
 				j += 2
 				continue
 			}
@@ -316,7 +324,9 @@ func countNewlines(b []byte) int {
 // classifyStatement dispatches a statement body to one of the known
 // kinds by sniffing the first 1-3 keywords. Case-insensitive.
 func classifyStatement(body []byte) statementKind {
-	tokens := firstKeywords(body, 4)
+	// Enough keywords for the longest modifier chain before the object
+	// type: CREATE OR REPLACE GLOBAL TEMPORARY RECURSIVE VIEW is seven.
+	tokens := firstKeywords(body, 8)
 	if len(tokens) == 0 {
 		return stmtUnknown
 	}
@@ -360,7 +370,7 @@ func classifyStatement(body []byte) statementKind {
 // CREATE and the object type (e.g. UNIQUE in CREATE UNIQUE INDEX).
 func isCreateModifier(tok string) bool {
 	switch tok {
-	case "OR", "REPLACE", "UNIQUE", "MATERIALIZED", "TEMP", "TEMPORARY", "GLOBAL", "LOCAL":
+	case "OR", "REPLACE", "UNIQUE", "MATERIALIZED", "TEMP", "TEMPORARY", "GLOBAL", "LOCAL", "UNLOGGED", "RECURSIVE":
 		return true
 	}
 	return false
@@ -469,7 +479,7 @@ func tokenize(body []byte) []token {
 			end := skipSingleQuoted(body, i)
 			out = append(out, token{text: string(body[i:end]), start: i})
 			i = end
-		case c == '"':
+		case c == '"' || c == '`':
 			end := skipDoubleQuoted(body, i)
 			out = append(out, token{text: string(body[i:end]), start: i})
 			i = end

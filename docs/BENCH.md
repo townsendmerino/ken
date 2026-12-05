@@ -597,32 +597,34 @@ Both halves of that were tested. The short answer: **the objection is right that
 - **SPLIT** — a definition no single chunk fully contains. Retrieval can still surface it, but no one result shows the whole thing; the agent gets half a function. Measured over **leaf** definitions (functions + methods).
 - **MIXED** — a chunk containing the start of ≥2 definitions, so the span doesn't map to one symbol. Measured over **top-level** definitions only (top-level functions + classes), deliberately: a chunk holding a whole class with five methods *does* map to one symbol, and counting its five method starts as mixing would penalize the outcome the metric exists to reward.
 
-Over all 63 repos — 31,571 files, 276,745 definitions:
+Over all 63 repos — 32,060 files, 293,507 definitions:
 
 | chunker | files | chunks | defs | split | split rate | mixed rate |
 |---|---:|---:|---:|---:|---:|---:|
-| regex | 31,571 | 140,834 | 276,745 | 22,769 | 0.082 | 0.575 |
-| treesitter | 31,571 | 154,466 | 276,745 | 7,241 | **0.026** | 0.580 |
+| regex | 32,060 | 143,605 | 293,507 | 23,601 | 0.080 | 0.489 |
+| treesitter | 32,060 | 157,800 | 293,507 | 7,453 | **0.025** | 0.490 |
 
 **treesitter cuts the definition-split rate by 3.2×**, and it holds in all 13 languages with enough definitions to read:
 
 | language | files | regex split | treesitter split | Δ |
 |---|---:|---:|---:|---:|
-| kotlin | 3,772 | 0.140 | 0.040 | −0.100 |
-| swift | 397 | 0.150 | 0.051 | −0.099 |
-| php | 2,877 | 0.117 | 0.022 | −0.095 |
+| swift | 398 | 0.152 | 0.050 | −0.103 |
+| kotlin | 3,872 | 0.139 | 0.040 | −0.099 |
+| php | 2,901 | 0.117 | 0.022 | −0.094 |
+| cpp | 964 | 0.128 | 0.048 | −0.080 |
 | java | 2,032 | 0.100 | 0.026 | −0.074 |
-| cpp | 785 | 0.110 | 0.038 | −0.073 |
-| elixir | 350 | 0.058 | 0.010 | −0.048 |
+| elixir | 354 | 0.059 | 0.010 | −0.049 |
 | ruby | 3,443 | 0.055 | 0.008 | −0.047 |
 | python | 1,825 | 0.097 | 0.051 | −0.046 |
-| typescript | 2,093 | 0.098 | 0.058 | −0.041 |
-| c | 10,825 | 0.060 | 0.021 | −0.039 |
-| scala | 1,664 | 0.050 | 0.011 | −0.039 |
+| typescript | 2,095 | 0.098 | 0.057 | −0.041 |
+| scala | 1,662 | 0.051 | 0.012 | −0.039 |
+| c | 11,006 | 0.055 | 0.018 | −0.037 |
 | rust | 1,303 | 0.062 | 0.034 | −0.028 |
 | go | 203 | 0.051 | 0.048 | −0.004 |
 
-The **mixed** rate is flat (0.575 vs 0.580), so this is specifically about keeping definitions whole, not about chunk composition generally.
+The **mixed** rate is flat (0.489 vs 0.490), so this is specifically about keeping definitions whole, not about chunk composition generally.
+
+A definition counts as top-level for MIXED only when no other definition's span contains it: a nested `class Meta:` or a function defined inside a function is part of its enclosing symbol. Counting those as top-level too, the same tree and corpus give 0.553 (regex) and 0.557 (treesitter); the split columns do not depend on it.
 
 ### Why both results are true at once
 
@@ -638,11 +640,11 @@ python3 bench/semble/run_ken.py --ken /tmp/ken --mode hybrid --chunker regex    
 python3 bench/semble/run_ken.py --ken /tmp/ken --mode hybrid --chunker treesitter --dump-per-query
 python3 scripts/chunker_disagreement.py     bench/semble/results/ken-hybrid.json bench/semble/results/ken-hybrid-treesitter.json
 
-# Traceability over the same corpus (~40 min; KEN_TRACE_REPO_LIMIT=N for a quick look).
+# Traceability over the same corpus (~11 min on an Intel i5-8257U; KEN_TRACE_REPO_LIMIT=N for a quick look).
 go test -tags=bench ./bench/chunkdiff/ -run TestTraceability_SembleCorpus -v -timeout 90m
 ```
 
-Note the traceability harness sets `KEN_ENRICH_FILE_BUDGET_MS=500` unless you override it. The library default is off (ADR-040 keeps `ken build-index` byte-identical), which leaves the structural parse unbounded — and an unbounded sweep spins forever on a pathological file. Skipped files are counted and reported next to the table rather than silently dropped.
+The traceability harness parses every file without a time limit on the structural side unless `KEN_ENRICH_FILE_BUDGET_MS` is set (set it if a pathological file stalls the sweep; files over the budget are then left out of both chunkers' counts). It registers the treesitter chunker with a 30 s per-file parse timeout instead of the default 1 s, so the treesitter chunk and split counts do not depend on machine load.
 
 ## α sensitivity — is (0.3, 0.5) actually the right pair?
 

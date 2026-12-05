@@ -71,7 +71,12 @@ func IsMigrationDir(fsys fs.FS, dir string) bool {
 	}
 	counts := make([]int, len(migrationPatterns))
 	for _, e := range entries {
-		if e.IsDir() {
+		// Down files are skipped here exactly as FoldMigrations skips them,
+		// so a directory counts as migrations only if the fold would have
+		// at least minMigrationFiles forward files to replay — otherwise
+		// the caller would drop the per-file chunks for a fold that
+		// returns nothing.
+		if e.IsDir() || isDownMigrationFile(e.Name()) {
 			continue
 		}
 		if idx := classifyMigrationName(e.Name()); idx >= 0 {
@@ -144,7 +149,7 @@ func applyConstraintRename(t *foldedTable, oldName, newName string) bool {
 		if len(ctoks) < 2 || !strings.EqualFold(ctoks[0].text, "CONSTRAINT") {
 			continue
 		}
-		name := strings.Trim(ctoks[1].text, `"`)
+		name := unquoteIdent(ctoks[1].text)
 		if !strings.EqualFold(name, oldName) {
 			continue
 		}

@@ -142,6 +142,33 @@ ranking is unchanged by them.
 - **Kotlin and Scala imports record the name they bind**: `import a.b.C as D` binds `D`, Scala
   `import a.b.{X, Y => Z}` binds `X` and `Z`, and a wildcard import binds nothing (it recorded the package's last
   segment). Imports are not part of the label.
+- **Live-schema chunks (`KEN_DB_DSN`):**
+  - A Postgres partial or covering index no longer shows its `WHERE (...)` / `INCLUDE (...)` clause inside the column list.
+  - Sampled Postgres `numeric`, `uuid`, `interval` and `time` cells render as their SQL text (`12.50`, not `{1250 -2 false finite true}`).
+  - A `mysql://` DSN with a bracketed IPv6 host (`[::1]:3307`) connects to that address.
+  - SQLite: a view written `CREATE VIEW v AS` + newline keeps its whole body.
+  - SQLite: user tables named `sqlite3_*` (or `sqlite` + any character) are indexed.
+  - SQLite: a foreign key naming its parent in different case (`REFERENCES users` for `Users`) resolves to the parent's real primary key.
+- **`.sql` file chunks:**
+  - MySQL backtick-quoted names (mysqldump output) are read as identifiers instead of producing a table named `` ` ``.
+  - `CREATE UNLOGGED TABLE`, `CREATE OR REPLACE TEMP|RECURSIVE VIEW`, `CREATE INDEX CONCURRENTLY`, a nameless `CREATE INDEX ON t (...)` and `ON ONLY` are indexed instead of skipped.
+  - The last statement of a file without a final `;` cites its real start line.
+- **Migration folding:**
+  - Replays files in version order, so unpadded `2_x.sql` runs before `10_x.sql`. Zero-padded and timestamp names fold as before.
+  - Replays the forward direction only: golang-migrate `*.down.sql` files and the down sections of Goose (`-- +goose Down`) and dbmate (`-- migrate:down`) files are skipped. Before, an in-file down section undid its own up section in the folded table.
+- **`THIRD_PARTY_LICENSES.md` lists modules linked only into the Windows binaries** (`github.com/Microsoft/go-winio`). `tools/gen-licenses` now takes the union over every release GOOS/GOARCH instead of the host's.
+
+### Internal
+
+- **Benchmark and measurement tools no longer report failures as numbers:**
+  - `tools/perf-startup-m2` pins `KEN_MCP_LOG_LEVEL=info`; at the default `warn` every launch was timed to its 30 s deadline. A launch that exits or times out is now an error, not a sample.
+  - `tools/rss-bench` treats an exited (zombie) server as gone instead of sampling it at 0 MiB.
+  - The contextbench parquet loader fails when its reader process fails, instead of returning the rows read so far as the whole task list.
+  - contextbench rejects a task whose `gold_context` it cannot parse, instead of scoring it with no gold on every arm.
+  - The contextbench per-group breakdown counts every task in the group across arms, instead of one arbitrary arm's.
+  - `bench/chunkdiff` counts a definition as top-level only when no other definition contains it, as the MIXED metric is documented; a nested `class Meta:` or inner function no longer marks its enclosing chunk as mixed.
+  - `tools/k8-structural` rejects `-reps` below 1 instead of panicking.
+  - `tools/build-demo-binaries` resolves a relative output directory against the caller's directory.
 
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 
