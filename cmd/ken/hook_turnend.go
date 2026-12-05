@@ -152,14 +152,14 @@ func hookStop(ctx context.Context, in hookInput, o hookOptions) string {
 			}
 		}
 		var now map[key]hooksock.Item
-		// capped is set when the answer lists only the first of the errors there now (its last item, with no file,
-		// says how many more): an error kept and not listed may be one of the rest, so it is not taken as mended
+		// capped is set when the answer lists only the first of the errors there now (see overflowItem): an error kept
+		// and not listed may be one of the rest, so it is not taken as mended
 		capped := false
 		if len(files) > 0 {
 			if items, ok := existingErrors(ctx, repo, files, o); ok {
 				now = map[key]hooksock.Item{}
 				for _, it := range items {
-					if it.File == "" {
+					if overflowItem(it) {
 						capped = true
 						continue
 					}
@@ -189,6 +189,18 @@ func hookStop(ctx context.Context, in hookInput, o hookOptions) string {
 		return ""
 	}
 	return "ken checked each edit you made this turn. These are still there at the end of it; fix them next:\n" + strings.Join(lines, "\n") + "\n"
+}
+
+// overflowItem reports whether it is the item that ends a capped list of findings: no file, and the message
+// "… and N more". internal/gotypes writes it (CheckEdit's merge, at maxEditFindings per configuration); cmd/ken may
+// not import that package, so the wording is matched here. Another finding with no file is an error like any other.
+func overflowItem(it hooksock.Item) bool {
+	n, ok := strings.CutPrefix(it.Message, "… and ")
+	if !ok || it.File != "" {
+		return false
+	}
+	n, ok = strings.CutSuffix(n, " more")
+	return ok && n != "" && strings.Trim(n, "0123456789") == ""
 }
 
 // existingErrors asks what is broken now in the packages of files: each file is sent as it is, plus a newline, which
