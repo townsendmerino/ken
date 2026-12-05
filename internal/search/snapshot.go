@@ -256,14 +256,27 @@ func CurrentManifest(dir, configKey string, walk repo.Options) (SnapshotManifest
 // so a crash between the two leaves no manifest — which boot reads as a clean
 // cache-miss, never a half-loaded index. Shared by ken-mcp (build/flush) and
 // `ken index --write-snapshot` (CI prewarming).
+//
+// The manifest is stamped now, after the index read the files: a file edited
+// since its last read is recorded as current. When the caller stamped the
+// files before the index read them (a cold build), WriteSnapshotStamped keeps
+// that ordering.
 func WriteSnapshot(dir string, wi *WatchedIndex, configKey string) error {
-	data, err := wi.SnapshotBytes()
-	if err != nil {
-		return fmt.Errorf("search: snapshot serialize: %w", err)
-	}
 	manifest, err := CurrentManifest(dir, configKey, wi.fsOpts.Walk)
 	if err != nil {
 		return fmt.Errorf("search: snapshot manifest walk: %w", err)
+	}
+	return WriteSnapshotStamped(dir, wi, manifest)
+}
+
+// WriteSnapshotStamped is WriteSnapshot with a manifest the caller took
+// (CurrentManifest) BEFORE the index read the files it stamps. A file edited
+// after its stamp then shows as drift on the next load and is re-read, where
+// a stamp taken after the read would record the edit as already indexed.
+func WriteSnapshotStamped(dir string, wi *WatchedIndex, manifest SnapshotManifest) error {
+	data, err := wi.SnapshotBytes()
+	if err != nil {
+		return fmt.Errorf("search: snapshot serialize: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, ".ken"), 0o755); err != nil {
 		return fmt.Errorf("search: snapshot mkdir: %w", err)

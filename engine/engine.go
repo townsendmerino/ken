@@ -379,12 +379,20 @@ func Open(ctx context.Context, root string, opts Options) (*Workspace, error) {
 		wi = w.tryLoadSnapshot(modeStr)
 	}
 	if wi == nil {
+		// Stamp the files before the build reads them: a file edited during
+		// the build (before the watcher is armed, so with no event) then
+		// shows as drift on the next Open instead of being recorded as
+		// indexed. Same walk count as stamping after the build.
+		var stamps *search.SnapshotManifest
+		if opts.Snapshot {
+			stamps = w.preBuildStamps()
+		}
 		wi, err = search.NewWatchedIndexWithContext(ctx, absRoot, mode, chunker, modelDir, opts.Watch, w.fsOpts)
 		if err != nil {
 			return nil, &BuildError{Root: absRoot, Err: err}
 		}
 		if opts.Snapshot {
-			w.persistSnapshot(wi)
+			w.persistSnapshotStamped(wi, stamps)
 		}
 	}
 	// Every flush — the watcher's, or Refresh's — hands its paths to the

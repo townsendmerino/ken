@@ -421,6 +421,7 @@ func (w *WatchedIndex) buildUnionedIndexLocked() *Index {
 		docs = append(docs, tokenizeDocs(w.chunks, w.tokens)...)
 		docs = append(docs, tokenizeDocs(w.extraChunks, nil)...)
 		ix = buildIndexFromDense(merged, docs, mergedDense, w.mode, w.model)
+		ix.extraCount = len(w.extraChunks)
 	}
 	if w.reranker != nil {
 		ix.reranker = w.reranker

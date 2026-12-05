@@ -290,6 +290,12 @@ type Index struct {
 	// rerankCfg defaults to (rerankN=50, β=0.25) per M0 amendments.
 	reranker  Reranker
 	rerankCfg rerankerConfig
+
+	// extraCount is how many chunks at the END of chunks are extras a
+	// WatchedIndex unioned in (SetExtraChunks: DB tier-2 schema chunks),
+	// not files. The file corpus is chunks[:len(chunks)-extraCount], and
+	// only that is persisted as a snapshot.
+	extraCount int
 }
 
 // FromFS walks fsys, chunks every indexable file with the named chunker,
