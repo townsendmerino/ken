@@ -144,7 +144,7 @@ func TestAdvise_EnrichmentAndCache(t *testing.T) {
 	if m := findTitle(f, "Arm B enrichment is off"); m == nil || m.Severity != SeverityInfo {
 		t.Errorf("enrichment off should be an info finding; got %+v", m)
 	}
-	if m := findTitle(f, "Repo cache disabled"); m == nil || m.Severity != SeverityWarn {
+	if m := findTitle(f, "Repo cache at its minimum"); m == nil || m.Severity != SeverityWarn {
 		t.Errorf("cache disabled should be a warn finding; got %+v", m)
 	}
 }

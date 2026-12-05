@@ -48,7 +48,7 @@ func TestResolveStartupMode(t *testing.T) {
 
 func TestSetupReranker_Off(t *testing.T) {
 	t.Setenv("KEN_MCP_RERANK", "") // unset/off → default false
-	lazy, loader, opts, enabled := setupReranker(testLogger())
+	lazy, loader, opts, enabled, _ := setupReranker(testLogger())
 	if enabled || lazy != nil || loader != nil || opts != nil {
 		t.Fatalf("rerank off: got enabled=%v lazy=%v loader=%v opts=%v", enabled, lazy, loader, opts)
 	}
@@ -57,7 +57,7 @@ func TestSetupReranker_Off(t *testing.T) {
 func TestSetupReranker_EnabledButNoModel(t *testing.T) {
 	t.Setenv("KEN_MCP_RERANK", "1")
 	t.Setenv("KEN_MCP_RERANK_MODEL_DIR", "") // empty → unavailable
-	lazy, loader, opts, enabled := setupReranker(testLogger())
+	lazy, loader, opts, enabled, _ := setupReranker(testLogger())
 	if !enabled {
 		t.Fatal("want enabled=true (KEN_MCP_RERANK=1)")
 	}
@@ -74,7 +74,7 @@ func TestSetupReranker_DefaultQuantIsInt8(t *testing.T) {
 	t.Setenv("KEN_MCP_RERANK", "1")
 	t.Setenv("KEN_MCP_RERANK_MODEL_DIR", modelDir)
 	t.Setenv("KEN_MCP_RERANK_QUANT", "") // unset → the envEnum default applies
-	lazy, loader, _, enabled := setupReranker(testLogger())
+	lazy, loader, _, enabled, _ := setupReranker(testLogger())
 	if !enabled || lazy == nil || loader == nil {
 		t.Fatalf("want a wired reranker; enabled=%v lazy=%v loader=%v", enabled, lazy, loader)
 	}

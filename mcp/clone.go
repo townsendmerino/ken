@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,14 +37,16 @@ var ErrPrivateCloneTarget = errors.New("mcp: clone target resolves to a private/
 // threat model is the primary risk shape.
 const envAllowPrivateClone = "KEN_ALLOW_PRIVATE_CLONE_TARGETS"
 
-// CloneShallow shallow-clones a public http(s) repository into a
-// deterministic per-URL subdirectory of $TMPDIR/ken-mcp/. Returns the
-// clone directory and a cleanup that rm -rf's it. No authentication is
-// configured — private repos are out of scope for v1 (semble matches).
+// CloneShallow shallow-clones a public http(s) repository into a fresh
+// subdirectory of $TMPDIR/ken-mcp/ (named <sha256(url) prefix>-<random>).
+// Returns the clone directory and a cleanup that rm -rf's it. No
+// authentication is configured — private repos are out of scope for v1
+// (semble matches).
 //
-// Determinism is by sha256(url) so concurrent calls don't collide, and
-// stale dirs from previous processes are detectable and reusable should
-// we ever add cross-process caching (we don't yet; Close() always rms).
+// Every call gets its own directory, so concurrent or overlapping clones of
+// one URL (in this process or another) never remove each other's trees. A
+// process that dies without running cleanup leaves its directory behind; no
+// later clone removes it.
 //
 // SSRF guard (two layers): (1) a pre-flight check resolves the URL's host
 // and rejects if any A/AAAA record is loopback / link-local / RFC1918 /
@@ -68,6 +71,14 @@ const envAllowPrivateClone = "KEN_ALLOW_PRIVATE_CLONE_TARGETS"
 // consumers writing custom Builders can use it; just expect minor
 // semantic shifts between releases.
 func CloneShallow(ctx context.Context, urlStr string) (string, func(), error) {
+	dir, cleanup, err := cloneShallow(ctx, urlStr)
+	if err != nil {
+		return "", nil, redactCloneError(urlStr, err)
+	}
+	return dir, cleanup, nil
+}
+
+func cloneShallow(ctx context.Context, urlStr string) (string, func(), error) {
 	if !privateCloneAllowed() {
 		if err := guardCloneTarget(urlStr); err != nil {
 			return "", nil, err
@@ -86,16 +97,18 @@ func CloneShallow(ctx context.Context, urlStr string) (string, func(), error) {
 		ctx = context.WithValue(ctx, cloneBudgetKey, budget)
 	}
 
+	// Each clone gets a directory of its own, named after the URL's hash plus
+	// a random suffix. Two clones of the same URL (two ken-mcp processes, or
+	// a rebuild while the cache is still reaping the previous bundle) must
+	// never share a directory: one's cleanup would delete the other's tree.
 	sum := sha256.Sum256([]byte(urlStr))
-	dir := filepath.Join(os.TempDir(), "ken-mcp", hex.EncodeToString(sum[:])[:16])
-
-	// If a previous attempt left a partial directory, clear it; go-git
-	// otherwise refuses to clone into a non-empty dir.
-	if err := os.RemoveAll(dir); err != nil {
-		return "", nil, fmt.Errorf("clone: prepare %s: %w", dir, err)
-	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+	parent := filepath.Join(os.TempDir(), "ken-mcp")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "", nil, fmt.Errorf("clone: mkdir parent: %w", err)
+	}
+	dir, err := os.MkdirTemp(parent, hex.EncodeToString(sum[:])[:16]+"-")
+	if err != nil {
+		return "", nil, fmt.Errorf("clone: prepare clone dir: %w", err)
 	}
 	if _, err := git.PlainCloneContext(ctx, dir, false, &git.CloneOptions{
 		URL:          urlStr,
@@ -109,6 +122,43 @@ func CloneShallow(ctx context.Context, urlStr string) (string, func(), error) {
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
 	return dir, cleanup, nil
+}
+
+// redactURLUserinfo returns urlStr with any userinfo (user:token@) replaced
+// by "REDACTED@", for log lines and error text. Anything that does not parse
+// as a URL with userinfo comes back unchanged.
+func redactURLUserinfo(urlStr string) string {
+	u, err := url.Parse(urlStr)
+	if err != nil || u.User == nil {
+		return urlStr
+	}
+	u.User = nil
+	return strings.Replace(u.String(), "://", "://REDACTED@", 1)
+}
+
+// redactedError is an error whose text has a clone URL's userinfo removed;
+// errors.Is / errors.As still see the original.
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.err }
+
+// redactCloneError removes urlStr's userinfo from err's text (go-git and the
+// guards quote the URL they were given).
+func redactCloneError(urlStr string, err error) error {
+	u, perr := url.Parse(urlStr)
+	if perr != nil || u.User == nil {
+		return err
+	}
+	msg := err.Error()
+	msg = strings.ReplaceAll(msg, urlStr, redactURLUserinfo(urlStr))
+	if raw := u.User.String(); raw != "" {
+		msg = strings.ReplaceAll(msg, raw+"@", "REDACTED@")
+	}
+	return &redactedError{msg: msg, err: err}
 }
 
 // guardCloneTarget resolves the URL's host and rejects with

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	// Side-effect imports: register every chunker the CLI exposes.
 	// internal/search blank-imports "regex" (the default); the optional
@@ -758,7 +759,11 @@ func previewLine(s string) string {
 	for ln := range strings.SplitSeq(s, "\n") {
 		if t := strings.TrimSpace(ln); t != "" {
 			if len(t) > 100 {
-				t = t[:100] + "…"
+				cut := 100
+				for cut > 0 && !utf8.RuneStart(t[cut]) {
+					cut-- // never split a multi-byte character
+				}
+				t = t[:cut] + "…"
 			}
 			return t
 		}

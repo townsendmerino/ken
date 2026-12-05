@@ -165,7 +165,8 @@ func prebuiltIndexPath(dir string) string {
 
 // localPathHasPrebuilt reports whether dir is a local path carrying a
 // pre-built index at the conventional location. http(s) sources never
-// have one (they're shallow-cloned to a temp dir at request time).
+// use one: a clone's .ken/index.bin comes from the repository, not the
+// operator (repoBuilder.Build opens clones with openLiveWorkspace).
 func localPathHasPrebuilt(dir string) bool {
 	if strings.HasPrefix(dir, "http://") || strings.HasPrefix(dir, "https://") {
 		return false
@@ -174,8 +175,8 @@ func localPathHasPrebuilt(dir string) bool {
 	return err == nil
 }
 
-// openWorkspace opens dir as an engine.Workspace for the repo cache. When
-// the operator has placed a pre-built index at <dir>/.ken/index.bin
+// openWorkspace opens a local-path dir as an engine.Workspace for the repo
+// cache. When the operator has placed a pre-built index at <dir>/.ken/index.bin
 // (ADR-024, `ken build-index`) it is served frozen, with no watcher and no
 // snapshot; otherwise engine loads a snapshot or builds live and watches
 // (ADR-039, ADR-046).
@@ -208,6 +209,14 @@ func openWorkspace(ctx context.Context, dir string, opts engine.Options, logger 
 			logger.Logf(kenmcp.LogWarn, "pre-built index %s unusable (%v); live-indexing instead", prebuiltIndexPath(dir), pe.Err)
 		}
 	}
+	return openLiveWorkspace(ctx, dir, opts, logger)
+}
+
+// openLiveWorkspace opens dir without consulting a pre-built index: a
+// snapshot or a live build, watched. It is the only path for a repository
+// cloned from a URL, whose .ken/index.bin (if it carries one) came from the
+// repository, not from this server's operator.
+func openLiveWorkspace(ctx context.Context, dir string, opts engine.Options, logger *kenmcp.Logger) (*engine.Workspace, error) {
 	ws, err := engine.Open(ctx, dir, opts)
 	if err != nil {
 		return nil, err
@@ -263,7 +272,9 @@ type Config struct {
 	Transport string            // KEN_MCP_TRANSPORT: stdio or http
 	HTTP      kenmcp.HTTPConfig // the http transport's address, token and rate limit
 
-	CacheSize        int    // KEN_MCP_CACHE_SIZE
+	CacheSize        int    // KEN_MCP_CACHE_SIZE (0 is read as 1)
+	ModelDir         string // KEN_MCP_MODEL_DIR, else ~/.ken/model: where the embedding model is loaded (or fetched) from
+	RerankModelDir   string // KEN_MCP_RERANK_MODEL_DIR when rerank is on; "" otherwise
 	Chunker          string // KEN_MCP_CHUNKER
 	DefaultRepo      string // KEN_MCP_DEFAULT_REPO
 	NoAutoMigrations bool   // KEN_SQL_NO_AUTO_MIGRATIONS
@@ -339,7 +350,12 @@ func LoadConfig(logger *kenmcp.Logger) Config {
 		size = kenmcp.DefaultCacheSize
 	}
 	if size == 0 {
-		logger.Logf(kenmcp.LogInfo, "cache disabled via KEN_MCP_CACHE_SIZE=0")
+		// The cache cannot drop a repo's index while a tool call still uses
+		// it, so 0 means the smallest cache: one repo's index is kept, and a
+		// request for any other repo replaces it (kenmcp.NewCache would read
+		// 0 as its default size).
+		logger.Logf(kenmcp.LogInfo, "KEN_MCP_CACHE_SIZE=0: keeping at most one repo's index; a request for another repo rebuilds")
+		size = 1
 	}
 
 	chunker := envcfg.EnvEnum("KEN_MCP_CHUNKER", chunk.Names(), "regex", logger)
@@ -453,7 +469,7 @@ func LoadConfig(logger *kenmcp.Logger) Config {
 	// scope/dim/path the shutdown save path reads. Failure mode: lazyReranker
 	// stays nil and hybrid-rerank queries transparently downgrade to hybrid.
 	// See docs/internal/perf-campaign-startup-query.md M2.
-	lazyReranker, rl, rerankerOptions, rerankEnabled := setupReranker(logger)
+	lazyReranker, rl, rerankerOptions, rerankEnabled, rerankModelDir := setupReranker(logger)
 
 	// Resolve the effective serving mode: a non-bm25 mode with no model
 	// downgrades to bm25 and (with KEN_MCP_AUTO_FETCH on) marks the model
@@ -466,6 +482,8 @@ func LoadConfig(logger *kenmcp.Logger) Config {
 		Transport:         transport,
 		HTTP:              httpCfg,
 		CacheSize:         size,
+		ModelDir:          modelDir,
+		RerankModelDir:    rerankModelDir,
 		Chunker:           chunker,
 		DefaultRepo:       defaultRepo,
 		NoAutoMigrations:  noAutoMigrations,
@@ -686,6 +704,7 @@ func Run(cfg Config, logger *kenmcp.Logger) {
 	// interface — so `cfg.DB != nil` would be true with no KEN_DB_DSN at all,
 	// registering reindex_db on every FS-only server and defeating handleReindexDB's
 	// `cfg.DB == nil` honest fast path. Mirrors the usageRecorder / dbCleanup guards.
+	withModelDirs(&srvCfg, cfg)
 	if refresher != nil {
 		srvCfg.DB = refresher
 	}
@@ -887,7 +906,7 @@ func (rb *repoBuilder) Build(ctx context.Context, source string) (*kenmcp.RepoBu
 	var dir string
 	var cleanup func()
 	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
-		rb.logger.Logf(kenmcp.LogInfo, "cloning %s", source)
+		rb.logger.Logf(kenmcp.LogInfo, "cloning %s", redactURLUserinfo(source))
 		d, c, err := kenmcp.CloneShallow(ctx, source)
 		if err != nil {
 			return nil, nil, err
@@ -958,7 +977,11 @@ func (rb *repoBuilder) Build(ctx context.Context, source string) (*kenmcp.RepoBu
 	if embedCache != nil {
 		wsOpts.EmbedCache = embedCache
 	}
-	ws, err := openWorkspace(ctx, dir, wsOpts, rb.logger)
+	open := openWorkspace
+	if !isLocal {
+		open = openLiveWorkspace // a clone's own .ken/index.bin is not the operator's
+	}
+	ws, err := open(ctx, dir, wsOpts, rb.logger)
 	if err != nil {
 		if cleanup != nil {
 			cleanup()
@@ -1169,10 +1192,11 @@ func resolveRerankCachePath(quant string) string {
 // and the wired (LazyReranker, loader, per-index options, true) otherwise.
 // The loader is returned so main's shutdown path can persist the rerank
 // LRU under the scope/dim Load() recorded. Mirrors wireDBTier2's shape:
-// reads env, logs, returns the wired components.
-func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader, []engine.RerankerOption, bool) {
+// reads env, logs, returns the wired components. The last result is the rerank
+// model directory it resolved ("" when rerank is off or none is configured).
+func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader, []engine.RerankerOption, bool, string) {
 	if !envcfg.EnvBool("KEN_MCP_RERANK", false, logger) {
-		return nil, nil, nil, false
+		return nil, nil, nil, false, ""
 	}
 	modelDir := envcfg.EnvPath("KEN_MCP_RERANK_MODEL_DIR", logger)
 	topN := envcfg.EnvInt("KEN_MCP_RERANK_TOP_N", 50, logger)
@@ -1201,13 +1225,13 @@ func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader
 				"hybrid-rerank queries will downgrade to hybrid "+
 				"(set KEN_MCP_RERANK_MODEL_DIR to a CodeRankEmbed snapshot; "+
 				"`ken download-model --rerank` fetches one to ~/.ken/rerank-model)")
-		return nil, nil, nil, true
+		return nil, nil, nil, true, ""
 	}
 	if !modelAvailable(modelDir) {
 		logger.Logf(kenmcp.LogWarn,
 			"no CodeRankEmbed model at KEN_MCP_RERANK_MODEL_DIR=%q — "+
 				"hybrid-rerank queries will downgrade to hybrid", modelDir)
-		return nil, nil, nil, true
+		return nil, nil, nil, true, modelDir
 	}
 
 	opts := []engine.RerankerOption{
@@ -1232,7 +1256,7 @@ func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader
 	logger.Logf(kenmcp.LogInfo,
 		"rerank: lazy-load configured (quant=%s top_n=%d beta=%v adaptive=%v:%d); model will load on first hybrid+rerank query",
 		quant, topN, beta, adaptiveThreshold, adaptiveMinN)
-	return lazy, loader, opts, true
+	return lazy, loader, opts, true, modelDir
 }
 
 // loadIndexOptions reads the index settings that apply to every repo.
@@ -1451,6 +1475,7 @@ func wireDBTier2(ctx context.Context, logger *kenmcp.Logger, cache *kenmcp.Cache
 //
 //  1. URL form with scheme + userinfo:
 //     "postgres://alice:s3cret@h/db" → "postgres://h/db"
+//     "postgres://h/db?user=u&password=s3cret" → "postgres://h/db?password=REDACTED&user=u"
 //     "mysql://alice:s3cret@tcp(h:3306)/db" → "mysql://tcp(h:3306)/db"
 //  2. Native go-sql-driver/mysql form (no scheme):
 //     "alice:s3cret@tcp(h:3306)/db" → "tcp(h:3306)/db"
@@ -1489,7 +1514,40 @@ func redactDSN(dsn string) string {
 		return "<redacted>"
 	}
 	u.User = nil
+	// pgx also takes the password as a query parameter (password=,
+	// sslpassword=); blank the value of any parameter named like one.
+	if q := u.Query(); len(q) > 0 {
+		redacted := false
+		for k := range q {
+			if strings.Contains(strings.ToLower(k), "pass") {
+				q.Set(k, "REDACTED")
+				redacted = true
+			}
+		}
+		if redacted {
+			u.RawQuery = q.Encode()
+		}
+	}
 	return u.String()
+}
+
+// withModelDirs tells the MCP server which model directories this process
+// loads from, so its status tool reports on those rather than on the CLI's
+// KEN_MODEL_DIR / KEN_RERANK_MODEL_DIR.
+func withModelDirs(srvCfg *kenmcp.Config, cfg Config) {
+	srvCfg.EmbedModelDir = cfg.ModelDir
+	srvCfg.RerankModelDir = cfg.RerankModelDir
+}
+
+// redactURLUserinfo returns a clone URL with any userinfo (user:token@)
+// replaced by "REDACTED@", for the log.
+func redactURLUserinfo(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.User == nil {
+		return s
+	}
+	u.User = nil
+	return strings.Replace(u.String(), "://", "://REDACTED@", 1)
 }
 
 // durOrOff renders a Go duration for log output, but renders the zero
