@@ -147,6 +147,12 @@ func WalkFS(fsys fs.FS, opts Options) ([]string, error) {
 	var files []string
 	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
+			// An entry deleted between its directory's read and its own stat
+			// (an editor's swap file, a build temp) is simply gone: skip it
+			// rather than fail the whole walk. Any other error still fails.
+			if path != "." && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
 			return err
 		}
 		if path == "." {
@@ -177,6 +183,9 @@ func WalkFS(fsys fs.FS, opts Options) ([]string, error) {
 		}
 		info, ierr := d.Info()
 		if ierr != nil {
+			if errors.Is(ierr, fs.ErrNotExist) {
+				return nil // deleted since the directory was read
+			}
 			return ierr
 		}
 		if info.Size() > maxBytes {
