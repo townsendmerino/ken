@@ -172,20 +172,14 @@ func enrichCore(fs *FileStruct, opts EnrichOptions, callersResolver func(name st
 }
 
 // primaryFuncName returns the file's identifying function — the
-// first top-level FunctionDef in file order, or the first method
-// of the first class if the file is class-only. For CSN-Python
-// (one function per file) this is unambiguous; for richer corpora
-// it's a heuristic that matches the M0d Python materializer.
+// first top-level function in file order, or the first function if the
+// file has no top-level one (a class-only file). A function defined inside
+// another function's body is not top-level, though it is not a method
+// either. For CSN-Python (one function per file) this is unambiguous; for
+// richer corpora it's a heuristic that matches the M0d Python materializer.
 func primaryFuncName(fs *FileStruct) string {
-	for _, fn := range fs.Functions {
-		if !fn.IsMethod {
-			return fn.Name
-		}
-	}
-	// Fall back to the first method (CSN-Python sometimes has a
-	// single class with a single method as the corpus doc).
-	if len(fs.Functions) > 0 {
-		return fs.Functions[0].Name
+	if fn := primaryFuncDef(fs); fn != nil {
+		return fn.Name
 	}
 	return ""
 }
@@ -194,7 +188,7 @@ func primaryFuncName(fs *FileStruct) string {
 // nil if the file has no functions.
 func primaryFuncDef(fs *FileStruct) *FuncDef {
 	for i := range fs.Functions {
-		if !fs.Functions[i].IsMethod {
+		if !fs.Functions[i].IsMethod && !nestedInFunction(fs, i) {
 			return &fs.Functions[i]
 		}
 	}
@@ -202,6 +196,22 @@ func primaryFuncDef(fs *FileStruct) *FuncDef {
 		return &fs.Functions[0]
 	}
 	return nil
+}
+
+// nestedInFunction reports whether fs.Functions[i]'s span lies inside
+// another function's span.
+func nestedInFunction(fs *FileStruct, i int) bool {
+	in := fs.Functions[i]
+	if in.StartLine == 0 {
+		return false
+	}
+	for j, out := range fs.Functions {
+		if j != i && out.StartLine > 0 && out.StartLine <= in.StartLine && in.EndLine <= out.EndLine &&
+			(out.StartLine < in.StartLine || in.EndLine < out.EndLine) {
+			return true
+		}
+	}
+	return false
 }
 
 // callersOf returns the set of file basenames (without extension)

@@ -269,11 +269,11 @@ func TestExtractRust_GroupedUseBindsOnlyTheList(t *testing.T) {
 
 // The fixes above change classes, spans, callers' enclosing symbols and
 // imports, none of which the Arm B label reads. This pins each fixture's
-// label to what it was before them, byte for byte.
+// label byte for byte.
 func TestEnrichLabel_FixturesPinned(t *testing.T) {
 	want := map[string]string{
 		"Color.java": "# ken: func: code | calls: compute, setup\n",
-		"a.dart":     "# ken: func: deposit | calls: init, validate, save, compute, helper, emit | raises: ArgumentError, StateError\n",
+		"a.dart":     "# ken: func: topLevel | calls: init, validate, save, compute, helper, emit | raises: ArgumentError, StateError\n",
 		"acct.swift": "# ken: func: a | calls: helperX\n",
 		"alias.go":   "# ken: func: Use | calls: ToUpper\n",
 		"foo.rs":     "# ken: func: bar | calls: compute, render\n",

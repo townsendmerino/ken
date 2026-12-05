@@ -73,14 +73,6 @@ func walkDart(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enc
 		if body := firstNamedChildOfType(n, lang, "class_body"); body != nil {
 			recurseChildrenDart(src, body, lang, cls.Name, enclosingSymbol, fs)
 		}
-		// The class node is then walked a second time, as every node is
-		// below, outside the class: each method is recorded again with no
-		// class. Those records feed the enrichment label, so they stay; the
-		// second walk's calls, which repeat the first walk's, do not.
-		var again FileStruct
-		detectDartCalls(src, n, lang, enclosingSymbol, &again)
-		recurseChildrenDart(src, n, lang, enclosingClass, enclosingSymbol, &again)
-		mergeDartRewalk(fs, &again)
 		return
 	case "function_signature":
 		// Top-level function signature OR method signature inside
@@ -147,7 +139,7 @@ func recurseChildrenDart(src []byte, n *gotreesitter.Node, lang *gotreesitter.La
 		if owner >= 0 && c != nil && c.Type(lang) == "function_body" {
 			fn := &fs.Functions[owner]
 			fn.EndLine = nodeEndLine(c)
-			walkDart(src, c, lang, enclosingClass, qualifySymbol(fn.EnclosingClass, fn.Name), fs)
+			walkDart(src, c, lang, "", qualifySymbol(fn.EnclosingClass, fn.Name), fs)
 			owner = -1
 			continue
 		}
@@ -160,33 +152,6 @@ func recurseChildrenDart(src []byte, n *gotreesitter.Node, lang *gotreesitter.La
 				owner = len(fs.Functions) - 1
 			}
 		}
-	}
-}
-
-// mergeDartRewalk adds a class node's second walk (again) to fs: its
-// functions and classes, its raises and imports (deduplicated as always),
-// and the calls the first walk did not record at the same line.
-func mergeDartRewalk(fs, again *FileStruct) {
-	fs.Functions = append(fs.Functions, again.Functions...)
-	fs.Classes = append(fs.Classes, again.Classes...)
-	type at struct {
-		callee string
-		line   int
-	}
-	have := make(map[at]bool, len(fs.CallRefs))
-	for _, r := range fs.CallRefs {
-		have[at{r.Callee, r.Line}] = true
-	}
-	for _, r := range again.CallRefs {
-		if !have[at{r.Callee, r.Line}] {
-			fs.CallRefs = append(fs.CallRefs, r)
-		}
-	}
-	for _, r := range again.Raises {
-		fs.Raises = dedupAppend(fs.Raises, r)
-	}
-	for _, im := range again.Imports {
-		fs.Imports = dedupAppend(fs.Imports, im)
 	}
 }
 

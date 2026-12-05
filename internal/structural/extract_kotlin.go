@@ -63,7 +63,7 @@ func walkKotlin(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, e
 		// function as the enclosing symbol.
 		sym := qualifySymbol(enclosingClass, fn.Name)
 		if body := firstNamedChildOfType(n, lang, "function_body"); body != nil {
-			recurseChildrenKotlin(src, body, lang, enclosingClass, sym, fs)
+			recurseChildrenKotlin(src, body, lang, "", sym, fs)
 		}
 	case "class_declaration", "object_declaration":
 		cls := extractKotlinClass(src, n, lang)

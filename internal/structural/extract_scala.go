@@ -47,7 +47,7 @@ func walkScala(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, en
 		fn.fillSpan(n)
 		fs.Functions = append(fs.Functions, fn)
 		sym := qualifySymbol(enclosingClass, fn.Name)
-		recurseChildrenScala(src, n, lang, enclosingClass, sym, fs)
+		recurseChildrenScala(src, n, lang, "", sym, fs)
 	case "call_expression":
 		if name, recv := scalaCalleeName(src, n, lang); name != "" && !scalaIsBuiltinOrNoise(name) {
 			fs.appendCall(name, recv, n, enclosingSymbol)
