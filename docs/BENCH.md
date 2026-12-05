@@ -590,39 +590,41 @@ Both halves of that were tested. The short answer: **the objection is right that
 - By category: architecture ties 5–5; semantic goes 7–0 to regex.
 - **Zero symbol-class disagreements**, across all 194 symbol queries. That is a direct answer to the thread's cross-file-symbol question: chunker choice does not move identifier lookups. The lexical arm's exact match dominates, which is independently consistent with the flat α_symbol curve in the [α-sensitivity section](#α-sensitivity--is-03-05-actually-the-right-pair).
 
-### Traceability: a 3.2× difference NDCG cannot see
+### Traceability: a 3.1× difference NDCG cannot see
 
 `bench/chunkdiff` measures two query-independent properties by joining chunk spans against the definition spans `structural.ExtractFile` already extracts:
 
 - **SPLIT** — a definition no single chunk fully contains. Retrieval can still surface it, but no one result shows the whole thing; the agent gets half a function. Measured over **leaf** definitions (functions + methods).
 - **MIXED** — a chunk containing the start of ≥2 definitions, so the span doesn't map to one symbol. Measured over **top-level** definitions only (top-level functions + classes), deliberately: a chunk holding a whole class with five methods *does* map to one symbol, and counting its five method starts as mixing would penalize the outcome the metric exists to reward.
 
-Over all 63 repos — 31,571 files, 276,745 definitions:
+Over all 63 repos — 32,123 files, 293,416 definitions:
 
 | chunker | files | chunks | defs | split | split rate | mixed rate |
 |---|---:|---:|---:|---:|---:|---:|
-| regex | 31,571 | 140,834 | 276,745 | 22,769 | 0.082 | 0.575 |
-| treesitter | 31,571 | 154,466 | 276,745 | 7,241 | **0.026** | 0.580 |
+| regex | 32,123 | 143,698 | 293,416 | 23,599 | 0.080 | 0.499 |
+| treesitter | 32,123 | 157,863 | 293,416 | 7,548 | **0.026** | 0.500 |
 
-**treesitter cuts the definition-split rate by 3.2×**, and it holds in all 13 languages with enough definitions to read:
+**treesitter cuts the definition-split rate by 3.1×**, and it holds in all 13 languages with enough definitions to read:
 
 | language | files | regex split | treesitter split | Δ |
 |---|---:|---:|---:|---:|
-| kotlin | 3,772 | 0.140 | 0.040 | −0.100 |
-| swift | 397 | 0.150 | 0.051 | −0.099 |
-| php | 2,877 | 0.117 | 0.022 | −0.095 |
+| kotlin | 3,872 | 0.140 | 0.040 | −0.099 |
+| php | 2,877 | 0.117 | 0.022 | −0.094 |
+| swift | 398 | 0.152 | 0.068 | −0.085 |
+| cpp | 973 | 0.128 | 0.048 | −0.080 |
 | java | 2,032 | 0.100 | 0.026 | −0.074 |
-| cpp | 785 | 0.110 | 0.038 | −0.073 |
-| elixir | 350 | 0.058 | 0.010 | −0.048 |
+| elixir | 354 | 0.059 | 0.010 | −0.049 |
 | ruby | 3,443 | 0.055 | 0.008 | −0.047 |
 | python | 1,825 | 0.097 | 0.051 | −0.046 |
-| typescript | 2,093 | 0.098 | 0.058 | −0.041 |
-| c | 10,825 | 0.060 | 0.021 | −0.039 |
-| scala | 1,664 | 0.050 | 0.011 | −0.039 |
+| typescript | 2,092 | 0.098 | 0.057 | −0.041 |
+| c | 11,087 | 0.055 | 0.018 | −0.037 |
+| scala | 1,662 | 0.051 | 0.014 | −0.037 |
 | rust | 1,303 | 0.062 | 0.034 | −0.028 |
 | go | 203 | 0.051 | 0.048 | −0.004 |
 
-The **mixed** rate is flat (0.575 vs 0.580), so this is specifically about keeping definitions whole, not about chunk composition generally.
+The **mixed** rate is flat (0.499 vs 0.500), so this is specifically about keeping definitions whole, not about chunk composition generally.
+
+A definition counts as top-level for MIXED only when no other definition's span contains it: a nested `class Meta:` or a function defined inside a function is part of its enclosing symbol. Counting those as top-level too, the same tree and corpus give 0.583 (regex) and 0.587 (treesitter); the split columns do not depend on it. The treesitter chunker parses under its default per-file wall-clock timeout here, so its chunk and split counts can move by a few dozen between runs on a loaded machine.
 
 ### Why both results are true at once
 

@@ -43,6 +43,11 @@ pre-built binaries.
   - `tools/perf-startup-m2` pins `KEN_MCP_LOG_LEVEL=info`; at the default `warn` every launch was timed to its 30 s deadline. A launch that exits or times out is now an error, not a sample.
   - `tools/rss-bench` treats an exited (zombie) server as gone instead of sampling it at 0 MiB.
   - The contextbench parquet loader fails when its reader process fails, instead of returning the rows read so far as the whole task list.
+  - contextbench rejects a task whose `gold_context` it cannot parse, instead of scoring it with no gold on every arm.
+  - The contextbench per-group breakdown counts every task in the group across arms, instead of one arbitrary arm's.
+  - `bench/chunkdiff` counts a definition as top-level only when no other definition contains it, as the MIXED metric is documented; a nested `class Meta:` or inner function no longer marks its enclosing chunk as mixed.
+  - `tools/k8-structural` rejects `-reps` below 1 instead of panicking.
+  - `tools/build-demo-binaries` resolves a relative output directory against the caller's directory.
 
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 

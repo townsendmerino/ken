@@ -139,18 +139,24 @@ func containedInSome(d Span, chunks []chunk.Chunk) bool {
 }
 
 // definitionSpans splits a FileStruct's definitions into the leaf set
-// (functions + methods) and the top-level set (non-method functions +
-// classes). Spans the extractor didn't record are dropped rather than
-// guessed.
+// (functions + methods) and the top-level set: non-method functions and
+// classes that no other definition's span strictly contains. The
+// extractors record nested definitions too — a Python class Meta inside a
+// model, a function defined inside a function — and those are part of the
+// enclosing symbol, not a second top-level one; counting their starts
+// would score a chunk holding one whole definition as MIXED. Spans the
+// extractor didn't record are dropped rather than guessed.
 func definitionSpans(fs *structural.FileStruct) (leaf, topLevel []Span) {
+	var all, candidates []Span
 	for _, fn := range fs.Functions {
 		s := Span{fn.StartLine, fn.EndLine}
 		if !s.valid() {
 			continue
 		}
 		leaf = append(leaf, s)
+		all = append(all, s)
 		if !fn.IsMethod {
-			topLevel = append(topLevel, s)
+			candidates = append(candidates, s)
 		}
 	}
 	for _, cls := range fs.Classes {
@@ -158,11 +164,28 @@ func definitionSpans(fs *structural.FileStruct) (leaf, topLevel []Span) {
 		if !s.valid() {
 			continue
 		}
-		topLevel = append(topLevel, s)
+		all = append(all, s)
+		candidates = append(candidates, s)
+	}
+	for _, c := range candidates {
+		if !strictlyInsideAny(c, all) {
+			topLevel = append(topLevel, c)
+		}
 	}
 	sort.Slice(leaf, func(i, j int) bool { return leaf[i].Start < leaf[j].Start })
 	sort.Slice(topLevel, func(i, j int) bool { return topLevel[i].Start < topLevel[j].Start })
 	return leaf, topLevel
+}
+
+// strictlyInsideAny reports whether some span in all contains s and is not
+// s itself. Two definitions with identical spans do not nest.
+func strictlyInsideAny(s Span, all []Span) bool {
+	for _, o := range all {
+		if o != s && o.Start <= s.Start && o.End >= s.End {
+			return true
+		}
+	}
+	return false
 }
 
 // Totals aggregates file reports into one row.

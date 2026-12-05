@@ -254,6 +254,39 @@ func TestDefinitionSpans_DropsUnrecordedSpans(t *testing.T) {
 	}
 }
 
+// A nested class (Django's `class Meta:`) or a function nested inside a
+// top-level function is part of one symbol; MIXED is documented as
+// counting top-level definitions only.
+func TestDefinitionSpans_NestedDefinitionsAreNotTopLevel(t *testing.T) {
+	cases := map[string]string{
+		"nested class":  "class Article:\n    title = 1\n\n    class Meta:\n        ordering = 1\n",
+		"nested func":   "def outer():\n    def inner():\n        return 1\n    return inner\n",
+		"class in func": "def make():\n    class Local:\n        pass\n    return Local\n",
+	}
+	for name, src := range cases {
+		rep, ok := Analyze("regex", "models.py", []byte(src))
+		if !ok {
+			t.Fatalf("%s: not analyzed", name)
+		}
+		if rep.TopLevelDefs != 1 || rep.MixedChunks != 0 {
+			t.Errorf("%s: TopLevelDefs=%d MixedChunks=%d, want 1 and 0", name, rep.TopLevelDefs, rep.MixedChunks)
+		}
+	}
+}
+
+// Two sibling top-level definitions are still two, and still MIXED when
+// one chunk holds both.
+func TestDefinitionSpans_SiblingsStayTopLevel(t *testing.T) {
+	src := "def a():\n    return 1\n\ndef b():\n    return 2\n"
+	rep, ok := Analyze("regex", "x.py", []byte(src))
+	if !ok {
+		t.Fatal("not analyzed")
+	}
+	if rep.TopLevelDefs != 2 {
+		t.Errorf("TopLevelDefs=%d, want 2", rep.TopLevelDefs)
+	}
+}
+
 // --- small helpers (no fmt in the hot loop above) ---
 
 func itoa(n int) string {
