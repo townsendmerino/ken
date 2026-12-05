@@ -19,6 +19,30 @@ pre-built binaries.
 
 - **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
 
+### Fixed
+
+- **Two clones of the same URL no longer share a directory.** ken-mcp cloned every copy of a URL into one path under
+  `$TMPDIR/ken-mcp/` and cleared it first, so a second ken-mcp process (or a rebuild after the cache was purged)
+  deleted the first one's working tree, and either one's cleanup deleted the other's. Each clone now gets its own
+  directory. A process that dies without cleaning up leaves its clone behind.
+- **A cancelled request no longer fails the other requests waiting on the same repo build.** The build runs under the
+  context of the request that started it; a waiting request whose own context is live now retries the build, and a
+  waiting request whose own context ends returns at once instead of waiting for the build.
+- **`KEN_MCP_CACHE_SIZE=0` keeps one repo's index.** It was documented and logged as "caching disabled" but kept the
+  default 16. It now keeps a single repo (a request for another repo rebuilds); USERS.md, the startup log line and
+  `ken doctor` say so.
+- **A repository cloned by URL is indexed from its files, not from a `.ken/index.bin` it carries.** That file is the
+  operator's pre-built index for a local path; in a clone it came from the repository, and it either made the clone
+  fail to index (built for another chunker or mode) or was served in place of the repository's contents.
+- **`recently_changed` works on a linked git worktree and on a subdirectory of a repository.** It failed with
+  "cannot resolve HEAD" and "not a git repository"; a subdirectory's file paths are reported relative to it.
+- **A password given as a DSN query parameter (`password=`, `sslpassword=`) no longer appears in ken-mcp's startup
+  log.**
+- **Credentials in a clone URL (`https://user:token@host/…`) no longer appear in ken-mcp's log or in tool error text.**
+- **Token-savings stats for repos given by URL count the files' sizes.** They were looked up under the URL string
+  instead of the clone directory, so every such search recorded no savings.
+- **`ken search` previews no longer cut a line inside a multi-byte character.**
+
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 
 ### Changed
