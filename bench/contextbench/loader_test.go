@@ -55,3 +55,35 @@ func TestLoadTasks_ParquetParseErrorDoesNotHang(t *testing.T) {
 		t.Fatal("want parse error")
 	}
 }
+
+func TestParseTask_GoldContextForms(t *testing.T) {
+	ok := map[string]int{
+		`{"instance_id":"a","gold_context":[{"file":"x.go","start_line":1,"end_line":2}]}`:           1,
+		`{"instance_id":"a","gold_context":"[{\"file\":\"x.go\",\"start_line\":1,\"end_line\":2}]"}`: 1,
+		`{"instance_id":"a","gold_context":null}`:                                                    0,
+		`{"instance_id":"a","gold_context":""}`:                                                      0,
+		`{"instance_id":"a"}`:                                                                        0,
+	}
+	for in, n := range ok {
+		task, err := ParseTask([]byte(in))
+		if err != nil || len(task.GoldContext) != n {
+			t.Errorf("%s: got %d spans, err %v; want %d", in, len(task.GoldContext), err, n)
+		}
+	}
+}
+
+// A gold_context in neither accepted form, or with spans lacking a file,
+// used to parse to an empty gold set with no error, so the task scored -1
+// on every arm.
+func TestParseTask_UnparseableGoldContextIsAnError(t *testing.T) {
+	bad := []string{
+		`{"instance_id":"a","gold_context":{"file":"x.go"}}`,
+		`{"instance_id":"a","gold_context":"not json"}`,
+		`{"instance_id":"a","gold_context":[{"path":"x.go","start_line":1,"end_line":2}]}`,
+	}
+	for _, in := range bad {
+		if task, err := ParseTask([]byte(in)); err == nil {
+			t.Errorf("%s: no error, %d spans", in, len(task.GoldContext))
+		}
+	}
+}

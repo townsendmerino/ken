@@ -49,6 +49,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: k8-structural [flags] <repo copy>")
 		os.Exit(2)
 	}
+	if *reps < 1 {
+		// Each timed side reports the median of its reps; with none there
+		// is nothing to report.
+		fmt.Fprintf(os.Stderr, "k8-structural: -reps must be at least 1, got %d\n", *reps)
+		os.Exit(2)
+	}
 	root := flag.Arg(0)
 	ctx := context.Background()
 	start := time.Now()

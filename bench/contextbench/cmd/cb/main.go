@@ -341,6 +341,30 @@ func (k *kvFlag) Set(v string) error {
 // printBreakdowns prints mean line/file/symbol coverage per arm at the primary
 // budget, grouped by language, source and repository, and the paired
 // comparisons' intervals by language and source.
+// groupTaskCounts counts the distinct tasks in each group at the primary
+// budget, across all arms. Each arm's cell divides by its own count, so the
+// Tasks column must not be any one arm's: with -resume the arms can hold
+// different numbers of tasks, and taking whichever arm map iteration
+// visited first printed a different count from run to run.
+func groupTaskCounts(results []contextbench.TaskResult, key func(contextbench.TaskResult) string) map[string]int {
+	seen := map[string]map[string]bool{}
+	for _, r := range results {
+		if r.Budget != contextbench.Budget8K {
+			continue
+		}
+		k := key(r)
+		if seen[k] == nil {
+			seen[k] = map[string]bool{}
+		}
+		seen[k][r.InstanceID] = true
+	}
+	counts := make(map[string]int, len(seen))
+	for k, ids := range seen {
+		counts[k] = len(ids)
+	}
+	return counts
+}
+
 func printBreakdowns(results []contextbench.TaskResult, arms []contextbench.Arm, comparisons []contextbench.PairComparison) {
 	groups := []struct {
 		name string
@@ -356,6 +380,7 @@ func printBreakdowns(results []contextbench.TaskResult, arms []contextbench.Arm,
 	}
 	for _, g := range groups {
 		cells := map[string]map[string]*acc{}
+		tasks := groupTaskCounts(results, g.key)
 		var keys []string
 		for _, r := range results {
 			if r.Budget != contextbench.Budget8K {
@@ -384,12 +409,7 @@ func printBreakdowns(results []contextbench.TaskResult, arms []contextbench.Arm,
 		}
 		fmt.Printf("\n|---|---:|%s\n", strings.Repeat("---|", len(arms)))
 		for _, k := range keys {
-			n := 0
-			for _, a := range cells[k] {
-				n = a.n
-				break
-			}
-			fmt.Printf("| %s | %d |", k, n)
+			fmt.Printf("| %s | %d |", k, tasks[k])
 			for _, arm := range arms {
 				a := cells[k][arm.Name()]
 				if a == nil || a.n == 0 {

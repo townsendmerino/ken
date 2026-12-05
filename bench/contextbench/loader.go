@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 )
 
 // S53Tasks is the set of 53 SWE-bench Pro instance IDs committed by LEANN in contextbench_official_eval_claude_baseline.jsonl.
@@ -113,22 +114,43 @@ func ParseTask(data []byte) (Task, error) {
 	}
 
 	if len(rt.GoldContext) > 0 {
-		var spans []GoldSpan
-		// Try unmarshaling as array of GoldSpan directly
-		if err := json.Unmarshal(rt.GoldContext, &spans); err == nil {
-			t.GoldContext = spans
-		} else {
-			// Try unmarshaling as string (pandas parquet JSON string format)
-			var s string
-			if err := json.Unmarshal(rt.GoldContext, &s); err == nil && s != "" {
-				if err2 := json.Unmarshal([]byte(s), &spans); err2 == nil {
-					t.GoldContext = spans
-				}
-			}
+		spans, err := parseGoldContext(rt.GoldContext)
+		if err != nil {
+			return Task{}, fmt.Errorf("task %s: gold_context: %w", rt.InstanceID, err)
 		}
+		t.GoldContext = spans
 	}
 
 	return t, nil
+}
+
+// parseGoldContext accepts gold_context as a JSON array of spans, or as a
+// string holding one (the pandas parquet form); null and "" mean no gold.
+// Anything else is an error rather than an empty gold set: a task whose
+// gold silently vanished scores tokens_to_first_gold_line = -1 on every arm
+// and drags each arm's mean the same way, which reads as a real result. A
+// span without a file is rejected for the same reason (a renamed field
+// such as "path" decodes to an empty File, and MergeSpans drops it).
+func parseGoldContext(raw json.RawMessage) ([]GoldSpan, error) {
+	var spans []GoldSpan
+	if err := json.Unmarshal(raw, &spans); err != nil {
+		var s string
+		if serr := json.Unmarshal(raw, &s); serr != nil {
+			return nil, fmt.Errorf("neither a span array nor a JSON string: %w", err)
+		}
+		if s == "" {
+			return nil, nil
+		}
+		if err := json.Unmarshal([]byte(s), &spans); err != nil {
+			return nil, fmt.Errorf("string does not hold a span array: %w", err)
+		}
+	}
+	for i, sp := range spans {
+		if sp.File == "" {
+			return nil, fmt.Errorf("span %d has no file", i)
+		}
+	}
+	return spans, nil
 }
 
 // LoadTasks reads tasks from a JSONL file or parquet file (via python helper).
@@ -150,6 +172,9 @@ for row in df.to_dict(orient='records'):
 `
 		ctx, cancel := context.WithCancel(context.Background())
 		cmd := exec.CommandContext(ctx, pythonBin, "-c", script, path)
+		// Once the reader is gone, stop waiting for anything it spawned
+		// that still holds stderr open; otherwise Wait blocks on the copy.
+		cmd.WaitDelay = 5 * time.Second
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			cancel()
