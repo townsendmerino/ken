@@ -51,15 +51,14 @@ func walkPy(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 		// Recurse into the body so nested calls/raises are
 		// captured at file scope (matches the Python stdlib
 		// `ast.walk` behavior the M0d Python materializer used).
-		// Don't change enclosingClass — a nested function is not
-		// a method of any class it's lexically inside, only of
-		// the immediately-enclosing class_definition. DO update
-		// enclosingSymbol so child call sites attribute to this
-		// function.
+		// The body is walked with no enclosing class: a function
+		// defined inside a method is not a method of that class (a
+		// class defined in the body sets its own). enclosingSymbol
+		// becomes this function, so child call sites attribute to it.
 		sym := qualifySymbol(enclosingClass, fn.Name)
 		nc := n.NamedChildCount()
 		for i := range nc {
-			walkPy(src, n.NamedChild(i), lang, enclosingClass, sym, fs)
+			walkPy(src, n.NamedChild(i), lang, "", sym, fs)
 		}
 	case "class_definition":
 		cls := extractPyClass(src, n, lang)

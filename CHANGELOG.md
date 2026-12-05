@@ -88,6 +88,60 @@ pre-built binaries.
 - **A corrupt line over 1 MiB in the usage log no longer breaks `ken savings`, `ken status` and `ken doctor`.** The
   line is skipped and the rows after it still count.
 - **A huge `KEN_ENRICH_FILE_BUDGET_MS` no longer wraps to a budget under a millisecond**; it saturates.
+- **The `outline` tool no longer says whether a file outside the repository exists.** Given a path such as
+  `../secret.txt` that matched no indexed file, it looked the path up on disk to explain the miss and answered
+  "exists but is not in the structural index" for an existing file, so a client could test for any file the
+  server could see, outside the repository and outside `KEN_MCP_ALLOWED_REPO_ROOTS`. No file contents were read.
+  A path that leaves the repository, or is absolute, is no longer looked up.
+- **`outline` lists every indexed method.** It listed a method only when the extractor also attached it to its class,
+  so every Ruby method, Rust `impl` methods, C++ methods defined outside their class (`void Widget::draw()`; such a
+  `.cpp` file's outline was empty), Swift `extension` methods and Java enum methods were missing. A method whose class
+  is declared in another file is listed under that class's name with no lines, as Go methods already were.
+- **C and C++: only a struct, class or union with a body is a definition.** A use of the type (`struct point q;`,
+  `static struct ops x = {…};`, a parameter) and a forward declaration (`class Widget;`) were indexed as definitions,
+  so `definition`, `outline`, `symbols` and `SymbolAt` listed every file that used a struct. A typedef'd anonymous
+  struct (`typedef struct { … } point_t;`) is now a definition under the typedef's name.
+- **Dart functions span their bodies, and their calls name the caller.** A Dart function's span covered its signature
+  only, so `Callees` found nothing, `SymbolAt` missed every line of a body and `definition` reported a one-line end;
+  every Dart call showed in `callers` as file scope.
+- **Go type aliases (`type A = B`) are definitions.**
+- **Rust: a grouped `use a::b::{X}` no longer records `b` as an imported name** in `references`.
+- **The tests `go_check_edit` names qualify a Go function with its package clause**, not its
+  directory's name. A function in `package main`, an external test package, or any package not named after its
+  directory was reported as called by no test.
+
+None of the `outline`, structural-index and `go_check_edit` fixes above changes the enrichment label, so search
+ranking is unchanged by them.
+
+- **Methods and functions are attributed correctly in more shapes.** These change the enrichment label of a file
+  that uses them, so hybrid ranking with enrichment on (the default) changes for those files; rebuild an existing
+  index to pick the new labels up (a `ken-mcp` snapshot is rebuilt on its own, see the next entry; a pre-built
+  `.ken/index.bin` keeps its labels until `ken build-index` is run again). On the
+  63-repository semble benchmark corpus 99 of 40,688 labelled files change label (Kotlin 33, Ruby 30, TypeScript 21,
+  JavaScript 10, C++ 5) and hybrid NDCG@10 is unchanged (0.8432 before and after, every repository identical to
+  four decimals).
+  - Go: a method on a pointer to a generic type (`func (s *Stack[T]) Push`) is a method of `Stack`; it was a
+    top-level function.
+  - C++: an out-of-line method under a namespace or on a class template (`void ui::Widget::draw()`,
+    `void Box<T>::put()`) is a method of `Widget` / `Box`; it was named `Widget::draw` in class `ui`, or was a
+    top-level function.
+  - Dart: each method is recorded once, with its class; every method was also recorded a second time with no class.
+  - A function defined inside another function's body (Python, Kotlin, Scala, Rust, Swift, Dart) is no longer a
+    method of the enclosing class, and the label never names such a nested function as the file's function
+    (in JavaScript, TypeScript and PHP it could).
+  - TypeScript `abstract class`, Kotlin `enum class` and one-line `object Name { … }`, and PHP 8.1 `enum` are
+    classes holding their methods; their methods were top-level functions, or (Kotlin `enum class`) dropped with
+    their calls. A method of an anonymous class (Java `new Runnable() { … }`, PHP `new class { … }`) is a method
+    of no class, not of the class around it.
+  - TypeScript/JavaScript generator functions (`function* gen()`) are functions, and `throw new errors.NotFound()`
+    (TypeScript) and `raise Errors::NotFound.new` (Ruby) record `NotFound` as raised.
+- **A `ken-mcp` / `engine` snapshot written by an earlier version is rebuilt instead of loaded.** Its enrichment
+  labels came from the extractors before the fixes above, so an unchanged repository loaded from it ranked
+  differently from a fresh build. The snapshot config key's version is now `v3`; a `.ken/snapshot.{bin,manifest}`
+  stamped `v2` is rejected and rebuilt once on the next start.
+- **Kotlin and Scala imports record the name they bind**: `import a.b.C as D` binds `D`, Scala
+  `import a.b.{X, Y => Z}` binds `X` and `Z`, and a wildcard import binds nothing (it recorded the package's last
+  segment). Imports are not part of the label.
 
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 

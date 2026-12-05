@@ -73,6 +73,7 @@ func walkDart(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enc
 		if body := firstNamedChildOfType(n, lang, "class_body"); body != nil {
 			recurseChildrenDart(src, body, lang, cls.Name, enclosingSymbol, fs)
 		}
+		return
 	case "function_signature":
 		// Top-level function signature OR method signature inside
 		// a class body (when wrapped by method_signature, that
@@ -124,10 +125,33 @@ func walkDart(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enc
 	recurseChildrenDart(src, n, lang, enclosingClass, enclosingSymbol, fs)
 }
 
+// recurseChildrenDart walks n's named children. A Dart function's body is
+// not inside its signature node but the sibling after it (after the
+// `declaration` that holds a constructor's signature), so when a child
+// records a function and the next child is a function_body, the function's
+// span is extended to the body's end and the body is walked as that
+// function's: its calls name it as their caller.
 func recurseChildrenDart(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclosingClass, enclosingSymbol string, fs *FileStruct) {
 	nc := n.NamedChildCount()
+	owner := -1 // index in fs.Functions of the function a following body belongs to
 	for i := range nc {
-		walkDart(src, n.NamedChild(i), lang, enclosingClass, enclosingSymbol, fs)
+		c := n.NamedChild(i)
+		if owner >= 0 && c != nil && c.Type(lang) == "function_body" {
+			fn := &fs.Functions[owner]
+			fn.EndLine = nodeEndLine(c)
+			walkDart(src, c, lang, "", qualifySymbol(fn.EnclosingClass, fn.Name), fs)
+			owner = -1
+			continue
+		}
+		before := len(fs.Functions)
+		walkDart(src, c, lang, enclosingClass, enclosingSymbol, fs)
+		owner = -1
+		if c != nil && len(fs.Functions) > before {
+			switch c.Type(lang) {
+			case "function_signature", "method_signature", "constructor_signature", "declaration":
+				owner = len(fs.Functions) - 1
+			}
+		}
 	}
 }
 

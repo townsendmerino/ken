@@ -104,8 +104,13 @@ func SnapshotConfigKey(mode Mode, chunker, modelFingerprint string, enrich, lazy
 	// vector-less or differently-labelled — an inline run must NOT accept it.
 	// v2 (was v1) also invalidates every pre-sentinel snapshot so the N4 label
 	// format change (`# ken:` prefix) can't leak old-format labels on load.
+	// v3 (was v2): structural-extractor fixes change the enrichment label of
+	// some files (methods attributed to their class, nested functions, class
+	// kinds, raises), so an older snapshot of an unchanged repo would load
+	// with the old labels and rank differently from a fresh build; it must
+	// not be accepted.
 	return strings.Join([]string{
-		"v2",
+		"v3",
 		"mode=" + strconv.Itoa(int(mode)),
 		"chunker=" + chunker,
 		"model=" + modelFingerprint,
