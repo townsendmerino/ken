@@ -26,6 +26,12 @@ func TestMySQLURLToConfig(t *testing.T) {
 		// The bug the string-splice version had: a '/' (or '@'/'?') in the
 		// password. url-encoded in the URL, decoded into cfg.Passwd exactly.
 		{"password with slash/at/question", "mysql://alice:p%2Fa%40ss%3Fx@db.local/mydb", "alice", "p/a@ss?x", "db.local:3306", "mydb"},
+		// IPv6 hosts keep their brackets; unbracketed "::1:3307" made the
+		// driver append its default port to the whole string.
+		{"ipv6 host with port", "mysql://alice:s3cret@[::1]:3307/mydb", "alice", "s3cret", "[::1]:3307", "mydb"},
+		{"ipv6 host default port", "mysql://alice@[fe80::1]/mydb", "alice", "", "[fe80::1]:3306", "mydb"},
+		// A percent-encoded '?' in the database name is part of the name.
+		{"db name with question mark", "mysql://alice@db.local/my%3Fdb?parseTime=true", "alice", "", "db.local:3306", "my?db"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

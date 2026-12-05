@@ -20,6 +20,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"runtime"
@@ -203,8 +204,13 @@ func mysqlURLToConfig(raw string) (*mysql.Config, error) {
 	db := strings.TrimPrefix(u.Path, "/")
 
 	// Credential-less native DSN → no password in the string, nothing to
-	// mis-splice, and ParseDSN still interprets all special params.
-	native := fmt.Sprintf("tcp(%s:%s)/%s", host, port, db)
+	// mis-splice, and ParseDSN still interprets all special params. The
+	// address goes through JoinHostPort so an IPv6 host keeps its brackets
+	// ("[::1]:3307"; bare "::1:3307" is re-parsed by the driver as a host
+	// with no port). The database name is set structurally below for the
+	// same reason as the password: a decoded name containing '/' or '?'
+	// would be mis-parsed if spliced into the native grammar.
+	native := "tcp(" + net.JoinHostPort(host, port) + ")/"
 	if u.RawQuery != "" {
 		native += "?" + u.RawQuery
 	}
@@ -214,6 +220,7 @@ func mysqlURLToConfig(raw string) (*mysql.Config, error) {
 		// ParseDSN's errors are static sentinels regardless.
 		return nil, fmt.Errorf("db: mysql: invalid URL DSN parameters: %w", err)
 	}
+	cfg.DBName = db
 	if u.User != nil {
 		cfg.User = u.User.Username()
 		if p, ok := u.User.Password(); ok {
