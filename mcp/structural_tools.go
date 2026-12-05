@@ -586,7 +586,10 @@ func handleOutline(ctx context.Context, cfg *Config, args OutlineArgs) (*sdk.Cal
 	files := sidx.FilesUnderPath(path)
 	if len(files) == 0 {
 		resp := OutlineResponse{Path: path, Entries: []OutlineEntryOut{}}
-		if st, err := os.Stat(filepath.Join(sidx.ws.Root(), filepath.FromSlash(path))); err == nil && st.Mode().IsRegular() {
+		// Only a path inside the repo is looked up on disk: "../x" or an
+		// absolute path would tell the caller whether a file outside the
+		// repository exists.
+		if isRegularFileInRepo(sidx.ws.Root(), path) {
 			// One file out of the structural index while the rest work: name
 			// that, not a repo-wide "no extractors" (F2).
 			md := fmt.Sprintf("%q exists but is not in the structural index. Either its extension (%q) has no "+
@@ -651,6 +654,19 @@ func handleOutline(ctx context.Context, cfg *Config, args OutlineArgs) (*sdk.Cal
 			lo+1, hi, totalFiles, hi)
 	}
 	return dispatchOutput(args.Output, resp, strings.TrimRight(b.String(), "\n"))
+}
+
+// isRegularFileInRepo reports whether the repo-relative path names a
+// regular file inside root. A path that climbs out ("../x") or is absolute
+// is not looked up at all, so the answer never says whether a file outside
+// the repository exists.
+func isRegularFileInRepo(root, path string) bool {
+	p := filepath.FromSlash(path)
+	if !filepath.IsLocal(p) {
+		return false
+	}
+	st, err := os.Stat(filepath.Join(root, p))
+	return err == nil && st.Mode().IsRegular()
 }
 
 // convertOutlineEntries adapts engine.OutlineEntry rows into the

@@ -107,3 +107,25 @@ func TestOutline_FileNotInStructuralIndexIsNamed(t *testing.T) {
 		t.Errorf("got: %s", got)
 	}
 }
+
+// A path that climbs out of the repository is never looked up on disk: the
+// answer for one that names an existing file outside the repo is the same
+// as for one that names nothing.
+func TestOutline_PathOutsideRepoIsNotLookedUp(t *testing.T) {
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "a.go"), []byte("package p\n\nfunc A() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parent, "secret.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	exists := outlineText(t, repo, "../secret.txt")
+	missing := outlineText(t, repo, "../nosuch.txt")
+	if strings.Contains(exists, "exists") || exists != strings.ReplaceAll(missing, "nosuch", "secret") {
+		t.Errorf("a path outside the repo answers by whether the file exists:\n  existing: %s\n  missing:  %s", exists, missing)
+	}
+}
