@@ -273,6 +273,8 @@ type Config struct {
 	HTTP      kenmcp.HTTPConfig // the http transport's address, token and rate limit
 
 	CacheSize        int    // KEN_MCP_CACHE_SIZE (0 is read as 1)
+	ModelDir         string // KEN_MCP_MODEL_DIR, else ~/.ken/model: where the embedding model is loaded (or fetched) from
+	RerankModelDir   string // KEN_MCP_RERANK_MODEL_DIR when rerank is on; "" otherwise
 	Chunker          string // KEN_MCP_CHUNKER
 	DefaultRepo      string // KEN_MCP_DEFAULT_REPO
 	NoAutoMigrations bool   // KEN_SQL_NO_AUTO_MIGRATIONS
@@ -467,7 +469,7 @@ func LoadConfig(logger *kenmcp.Logger) Config {
 	// scope/dim/path the shutdown save path reads. Failure mode: lazyReranker
 	// stays nil and hybrid-rerank queries transparently downgrade to hybrid.
 	// See docs/internal/perf-campaign-startup-query.md M2.
-	lazyReranker, rl, rerankerOptions, rerankEnabled := setupReranker(logger)
+	lazyReranker, rl, rerankerOptions, rerankEnabled, rerankModelDir := setupReranker(logger)
 
 	// Resolve the effective serving mode: a non-bm25 mode with no model
 	// downgrades to bm25 and (with KEN_MCP_AUTO_FETCH on) marks the model
@@ -480,6 +482,8 @@ func LoadConfig(logger *kenmcp.Logger) Config {
 		Transport:         transport,
 		HTTP:              httpCfg,
 		CacheSize:         size,
+		ModelDir:          modelDir,
+		RerankModelDir:    rerankModelDir,
 		Chunker:           chunker,
 		DefaultRepo:       defaultRepo,
 		NoAutoMigrations:  noAutoMigrations,
@@ -700,6 +704,7 @@ func Run(cfg Config, logger *kenmcp.Logger) {
 	// interface — so `cfg.DB != nil` would be true with no KEN_DB_DSN at all,
 	// registering reindex_db on every FS-only server and defeating handleReindexDB's
 	// `cfg.DB == nil` honest fast path. Mirrors the usageRecorder / dbCleanup guards.
+	withModelDirs(&srvCfg, cfg)
 	if refresher != nil {
 		srvCfg.DB = refresher
 	}
@@ -1187,10 +1192,11 @@ func resolveRerankCachePath(quant string) string {
 // and the wired (LazyReranker, loader, per-index options, true) otherwise.
 // The loader is returned so main's shutdown path can persist the rerank
 // LRU under the scope/dim Load() recorded. Mirrors wireDBTier2's shape:
-// reads env, logs, returns the wired components.
-func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader, []engine.RerankerOption, bool) {
+// reads env, logs, returns the wired components. The last result is the rerank
+// model directory it resolved ("" when rerank is off or none is configured).
+func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader, []engine.RerankerOption, bool, string) {
 	if !envcfg.EnvBool("KEN_MCP_RERANK", false, logger) {
-		return nil, nil, nil, false
+		return nil, nil, nil, false, ""
 	}
 	modelDir := envcfg.EnvPath("KEN_MCP_RERANK_MODEL_DIR", logger)
 	topN := envcfg.EnvInt("KEN_MCP_RERANK_TOP_N", 50, logger)
@@ -1219,13 +1225,13 @@ func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader
 				"hybrid-rerank queries will downgrade to hybrid "+
 				"(set KEN_MCP_RERANK_MODEL_DIR to a CodeRankEmbed snapshot; "+
 				"`ken download-model --rerank` fetches one to ~/.ken/rerank-model)")
-		return nil, nil, nil, true
+		return nil, nil, nil, true, ""
 	}
 	if !modelAvailable(modelDir) {
 		logger.Logf(kenmcp.LogWarn,
 			"no CodeRankEmbed model at KEN_MCP_RERANK_MODEL_DIR=%q — "+
 				"hybrid-rerank queries will downgrade to hybrid", modelDir)
-		return nil, nil, nil, true
+		return nil, nil, nil, true, modelDir
 	}
 
 	opts := []engine.RerankerOption{
@@ -1250,7 +1256,7 @@ func setupReranker(logger *kenmcp.Logger) (*engine.LazyReranker, *rerankerLoader
 	logger.Logf(kenmcp.LogInfo,
 		"rerank: lazy-load configured (quant=%s top_n=%d beta=%v adaptive=%v:%d); model will load on first hybrid+rerank query",
 		quant, topN, beta, adaptiveThreshold, adaptiveMinN)
-	return lazy, loader, opts, true
+	return lazy, loader, opts, true, modelDir
 }
 
 // loadIndexOptions reads the index settings that apply to every repo.
@@ -1486,6 +1492,14 @@ func wireDBTier2(ctx context.Context, logger *kenmcp.Logger, cache *kenmcp.Cache
 //
 // On URL-parse failure for the scheme'd case, returns "<redacted>"
 // rather than risking the original.
+// withModelDirs tells the MCP server which model directories this process
+// loads from, so its status tool reports on those rather than on the CLI's
+// KEN_MODEL_DIR / KEN_RERANK_MODEL_DIR.
+func withModelDirs(srvCfg *kenmcp.Config, cfg Config) {
+	srvCfg.EmbedModelDir = cfg.ModelDir
+	srvCfg.RerankModelDir = cfg.RerankModelDir
+}
+
 // redactURLUserinfo returns a clone URL with any userinfo (user:token@)
 // replaced by "REDACTED@", for the log.
 func redactURLUserinfo(s string) string {

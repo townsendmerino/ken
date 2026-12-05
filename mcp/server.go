@@ -142,6 +142,14 @@ type Config struct {
 	// timestamps are persisted, never query text or file paths.
 	UsageRecorder UsageRecorder
 
+	// EmbedModelDir and RerankModelDir, when set, are the model directories
+	// the server loads from; the status tool reports on them. Empty keeps the
+	// default: KEN_MODEL_DIR / KEN_RERANK_MODEL_DIR, else ~/.ken/model and
+	// ~/.ken/rerank-model. cmd/ken-mcp sets them from KEN_MCP_MODEL_DIR and
+	// KEN_MCP_RERANK_MODEL_DIR. Best-effort (added after 1.0).
+	EmbedModelDir  string
+	RerankModelDir string
+
 	// Logf, when non-nil, is a warn-level server log sink (stderr in
 	// cmd/ken-mcp). Used to log the FULL database error before it is
 	// credential-sanitized for the agent (audit R5-2): the reindex_db

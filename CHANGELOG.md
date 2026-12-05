@@ -42,6 +42,10 @@ pre-built binaries.
 - **Token-savings stats for repos given by URL count the files' sizes.** They were looked up under the URL string
   instead of the clone directory, so every such search recorded no savings.
 - **`ken search` previews no longer cut a line inside a multi-byte character.**
+- **The ken-mcp `status` tool reports on the model directories the server loads from.** It looked at the CLI's
+  `KEN_MODEL_DIR` / `KEN_RERANK_MODEL_DIR` (else `~/.ken/model`), while ken-mcp loads from `KEN_MCP_MODEL_DIR` /
+  `KEN_MCP_RERANK_MODEL_DIR`, so it could call a model missing while hybrid was being served, or the reverse. Servers
+  built on `mcp.NewServer` can pass the directories through the new `Config.EmbedModelDir` / `Config.RerankModelDir`.
 
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 
