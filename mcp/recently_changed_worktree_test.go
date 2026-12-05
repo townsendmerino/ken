@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/townsendmerino/ken/internal/testenv"
 )
 
 // recently_changed works on a linked git worktree (`git worktree add`) and
@@ -20,7 +22,7 @@ func TestRecentlyChanged_LinkedWorktreeAndSubdir(t *testing.T) {
 	dir, repo := makeTempRepo(t)
 	commitFile(t, dir, repo, "src/api/a.go", "package api\n", "add api", time.Now().Add(-time.Hour))
 	wt := filepath.Join(t.TempDir(), "wt")
-	cmd := exec.Command("git", "worktree", "add", "-q", "-b", "side", wt)
+	cmd := testenv.Command(t, "git", "worktree", "add", "-q", "-b", "side", wt)
 	cmd.Dir = dir
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git worktree add: %v\n%s", err, b)

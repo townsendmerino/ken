@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/townsendmerino/ken/internal/testenv"
 )
 
 // gitHTTPServer serves one git repository over smart HTTP (git http-backend
@@ -19,7 +21,7 @@ func gitHTTPServer(t *testing.T) string {
 	if err != nil {
 		t.Skip("git not on PATH")
 	}
-	out, err := exec.Command(gitBin, "--exec-path").Output()
+	out, err := testenv.Command(t, gitBin, "--exec-path").Output()
 	if err != nil {
 		t.Skipf("git --exec-path: %v", err)
 	}
@@ -31,9 +33,9 @@ func gitHTTPServer(t *testing.T) string {
 	repo := filepath.Join(root, "r")
 	run := func(dir string, args ...string) {
 		t.Helper()
-		cmd := exec.Command(gitBin, args...)
+		cmd := testenv.Command(t, gitBin, args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e")
+		cmd.Env = append(cmd.Env, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e")
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, b)
 		}

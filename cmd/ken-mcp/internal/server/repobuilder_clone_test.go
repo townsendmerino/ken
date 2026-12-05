@@ -13,6 +13,8 @@ import (
 
 	"github.com/townsendmerino/ken/engine"
 	"github.com/townsendmerino/ken/internal/search"
+
+	"github.com/townsendmerino/ken/internal/testenv"
 )
 
 // servedRepo commits files into a fresh repository and serves it over smart
@@ -23,7 +25,7 @@ func servedRepo(t *testing.T, files map[string][]byte) string {
 	if err != nil {
 		t.Skip("git not on PATH")
 	}
-	out, err := exec.Command(gitBin, "--exec-path").Output()
+	out, err := testenv.Command(t, gitBin, "--exec-path").Output()
 	if err != nil {
 		t.Skipf("git --exec-path: %v", err)
 	}
@@ -35,9 +37,9 @@ func servedRepo(t *testing.T, files map[string][]byte) string {
 	repo := filepath.Join(root, "r")
 	run := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command(gitBin, args...)
+		cmd := testenv.Command(t, gitBin, args...)
 		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e")
+		cmd.Env = append(cmd.Env, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e")
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, b)
 		}
