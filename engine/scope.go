@@ -2,6 +2,8 @@ package engine
 
 import (
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -56,14 +58,9 @@ func (s Scope) keep() func(file string) bool {
 	if s.hasLanguages() {
 		ext = make(map[string]bool, len(s.Languages))
 		for _, l := range s.Languages {
-			l = strings.TrimSpace(l)
-			if l == "" {
-				continue
+			if e := normalizeExt(l); e != "" {
+				ext[e] = true
 			}
-			if !strings.HasPrefix(l, ".") {
-				l = "." + l
-			}
-			ext[strings.ToLower(l)] = true
 		}
 	}
 	return func(file string) bool {
@@ -120,8 +117,46 @@ type scopeEntry struct {
 
 const scopeCacheSize = 8
 
+// cacheKey identifies the compiled form of s: the normalized extension set
+// keep matches against (so ["Go"] and ["go", ".go"] share an entry, as they
+// share a result) and the two substrings. Every part is length-prefixed, so
+// two different scopes never produce the same key whatever bytes they hold.
 func (s Scope) cacheKey() string {
-	return strings.Join(s.Languages, ",") + "\x00" + s.PathContains + "\x00" + s.ExcludePathContains
+	var exts []string
+	for _, l := range s.Languages {
+		if e := normalizeExt(l); e != "" {
+			exts = append(exts, e)
+		}
+	}
+	slices.Sort(exts)
+	exts = slices.Compact(exts)
+	var b strings.Builder
+	part := func(p string) {
+		b.WriteString(strconv.Itoa(len(p)))
+		b.WriteByte(':')
+		b.WriteString(p)
+	}
+	b.WriteString(strconv.Itoa(len(exts)))
+	b.WriteByte('|')
+	for _, e := range exts {
+		part(e)
+	}
+	part(s.PathContains)
+	part(s.ExcludePathContains)
+	return b.String()
+}
+
+// normalizeExt is a Languages entry as keep compares it: trimmed, with a
+// leading dot, lowercased. "" for a blank entry.
+func normalizeExt(l string) string {
+	l = strings.TrimSpace(l)
+	if l == "" {
+		return ""
+	}
+	if !strings.HasPrefix(l, ".") {
+		l = "." + l
+	}
+	return strings.ToLower(l)
 }
 
 // get returns s compiled against ix, from the cache when it holds it.

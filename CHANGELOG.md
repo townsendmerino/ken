@@ -55,6 +55,39 @@ pre-built binaries.
 - **`ken go rename-plan --patch FILE` leaves FILE alone when the plan is refused** (it was emptied).
 - **`ken hook stop` no longer drops an error it kept when more than 200 errors stand at the end of the turn.**
 - **Smaller Go typed tier fixes:** a pooled gopls started while the pool was closing is stopped; GOOS android, ios and illumos build configurations count `_linux`/`_darwin`/`_solaris` files and tags as the go command does; the answer cache tells answers of different engines (and `GoplsExact`) apart; and mypy's clean run reports the number of files it checked.
+- **A scoped hybrid search no longer returns files outside the scope.** With `path_contains`, `languages` or
+  `exclude_path_contains` (or `engine.SearchOptions.Scope`), a symbol query such as `Parser` could return a definition
+  from a file outside the scope whose name matched, because the definition boosts scanned the whole corpus. They now
+  scan the scope only. Unscoped searches are unchanged, byte for byte.
+- **`Refresh`, the watcher and the flush no longer index a file reached through a symlinked directory.** Given
+  `ext/secret.go` where `ext` links to a directory outside the repository, `engine.Workspace.Refresh` indexed the
+  target's file into search and the structural index. The initial walk never follows such a link; the per-path check
+  now rejects any path with a symlinked directory above it.
+- **The ken-mcp snapshot no longer stores the database chunks.** With a database DSN, the snapshot written to
+  `.ken/snapshot.bin` held the schema chunks, so after a restart every table was served twice and a dropped table
+  stayed searchable. Snapshots now hold the repository's files only, and an existing snapshot's database chunks are
+  dropped when it loads.
+- **A file edited while the first index build runs is re-read on the next start.** The snapshot recorded such a file
+  as up to date though the index held its old text. Files are now stamped before the build reads them.
+- **`.gitignore` negation of a directory (`!/src`) no longer re-includes ignored files under it.** With `*.log` then
+  `!/src`, ken indexed `src/a.log`; git ignores it. A test now checks the walker and the watcher against
+  `git ls-files` for every supported pattern form.
+- **A file deleted while the walk runs no longer fails the whole index build.** An editor's swap file vanishing
+  between the directory read and its stat stopped `ken index` and ken-mcp builds with "no such file or directory".
+- **`engine` search calls with a negative `k` return no hits instead of panicking**, and a very large `k` is bounded
+  by the index size (`Search`, `SearchMode`, `SearchWith`, `FindRelated`).
+- **The scope cache no longer confuses `languages: ["go,py"]` with `["go", "py"]`.** Whichever ran first answered for
+  both on the same index.
+- **An `engine.OpenFS` workspace reads markdown headings, `Sections` and `TextRefs` from its own corpus**, not from a
+  same-named file in the process's working directory. An out-of-range `StaticOptions.Mode` is now an error, not a panic.
+- **An interrupted model download no longer leaves a directory that looks complete.** `model.safetensors`, the file
+  every check looks for, is now downloaded last, so a failed `ken download-model` or ken-mcp auto-fetch is retried
+  instead of leaving hybrid search broken.
+- **Model downloads no longer have a 5-minute limit.** The whole-request timeout made the 547 MB rerank model
+  impossible to fetch below about 1.8 MB/s. A download now fails only when no data arrives for 60 seconds.
+- **A corrupt line over 1 MiB in the usage log no longer breaks `ken savings`, `ken status` and `ken doctor`.** The
+  line is skipped and the rows after it still count.
+- **A huge `KEN_ENRICH_FILE_BUDGET_MS` no longer wraps to a budget under a millisecond**; it saturates.
 
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 

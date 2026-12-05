@@ -42,6 +42,17 @@ func currentManifest(root, configKey string, fsOpts search.FSOptions) search.Sna
 	return m
 }
 
+// preBuildStamps stamps the files before an index build reads them, for
+// persistSnapshotStamped. nil when the walk fails (the persist then stamps
+// at write time, as persistSnapshot does).
+func (w *Workspace) preBuildStamps() *search.SnapshotManifest {
+	m, err := search.CurrentManifest(w.root, "", w.fsOpts.Walk)
+	if err != nil {
+		return nil
+	}
+	return &m
+}
+
 // tryLoadSnapshot is the M1 fast path: if <root>/.ken/snapshot.{manifest,bin}
 // exist, the config-key matches, and the tree hasn't drifted too far, load
 // the serialized corpus and seed a *watching* index from it — no
@@ -78,7 +89,10 @@ func (w *Workspace) tryLoadSnapshot(modeStr string) *search.WatchedIndex {
 
 	// Compute the drift set. A large fraction of the corpus changing is
 	// cheaper to rebuild from scratch than to reconcile file-by-file.
-	changed, deleted := stored.Diff(currentManifest(w.root, wantKey, w.fsOpts))
+	// Stamped before the reconcile below reads the changed files, so the
+	// re-persist after it records no edit it didn't index.
+	cur := currentManifest(w.root, wantKey, w.fsOpts)
+	changed, deleted := stored.Diff(cur)
 	drift := len(changed) + len(deleted)
 	if drift > 0 && (len(stored.Files) == 0 || drift*2 > len(stored.Files)) {
 		w.logf("engine: %s drifted heavily since snapshot (%d/%d files changed); full rebuild",
@@ -127,7 +141,7 @@ func (w *Workspace) tryLoadSnapshot(modeStr string) *search.WatchedIndex {
 	w.logf("engine: reconciled snapshot for %s: %d changed/added, %d deleted (of %d snapshot files) — skipped full rebuild",
 		w.root, len(changed), len(deleted), len(stored.Files))
 	if !w.fsOpts.LazyEnrichment && !wi.Warming() {
-		w.persistSnapshot(wi)
+		w.persistSnapshotStamped(wi, &cur)
 	}
 	return wi
 }
@@ -136,8 +150,22 @@ func (w *Workspace) tryLoadSnapshot(modeStr string) *search.WatchedIndex {
 // <root>/.ken/ via search.WriteSnapshot. Best-effort: a failure logs and
 // returns — the workspace keeps running on its in-memory index.
 func (w *Workspace) persistSnapshot(wi *search.WatchedIndex) {
+	w.persistSnapshotStamped(wi, nil)
+}
+
+// persistSnapshotStamped is persistSnapshot with file stamps taken before
+// the index read the files (preBuildStamps); nil stamps at write time.
+func (w *Workspace) persistSnapshotStamped(wi *search.WatchedIndex, stamps *search.SnapshotManifest) {
 	key := snapshotConfigKey(w.mode, w.chunker, wi.EmbedModel(), w.modelDir, w.fsOpts)
-	if err := search.WriteSnapshot(w.root, wi, key); err != nil {
+	var err error
+	if stamps != nil {
+		m := *stamps
+		m.ConfigKey = key
+		err = search.WriteSnapshotStamped(w.root, wi, m)
+	} else {
+		err = search.WriteSnapshot(w.root, wi, key)
+	}
+	if err != nil {
 		w.logf("engine: persisting snapshot for %s failed (%v); continuing with in-memory index", w.root, err)
 		return
 	}

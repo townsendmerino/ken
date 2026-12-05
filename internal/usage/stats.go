@@ -24,6 +24,7 @@ package usage
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -284,14 +285,10 @@ func BuildSummary(path string) (Summary, error) {
 	today := time.Date(y, mo, d, 0, 0, 0, 0, now.Location())
 	sevenDaysAgo := today.AddDate(0, 0, -6) // include today + previous 6 days
 
-	scan := bufio.NewScanner(f)
-	// 64 KB default buffer is fine for our line shape (~150 bytes), but
-	// bump explicitly so a corrupt long line doesn't kill the scan.
-	scan.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for scan.Scan() {
+	add := func(line []byte) {
 		var rec Record
-		if err := json.Unmarshal(scan.Bytes(), &rec); err != nil {
-			continue
+		if err := json.Unmarshal(line, &rec); err != nil {
+			return
 		}
 		if rec.Outcome != "" {
 			if s.Checks[rec.Call] == nil {
@@ -301,7 +298,7 @@ func BuildSummary(path string) (Summary, error) {
 			if rec.Outcome == OutcomeBreaks {
 				s.CheckFindings[rec.Call] += rec.Results
 			}
-			continue
+			return
 		}
 		s.CallTypeCounts[rec.Call]++
 		s.AllTime.add(rec)
@@ -313,10 +310,52 @@ func BuildSummary(path string) (Summary, error) {
 			s.Today.add(rec)
 		}
 	}
-	if err := scan.Err(); err != nil && err != io.EOF {
-		return s, err
+
+	// A row is ~150 bytes. A line longer than maxLine is corrupt (a crash
+	// can leave a long NUL-filled run) and is skipped whole, so the rows
+	// after it still count; bufio.Scanner would end the scan there instead.
+	const maxLine = 1 << 20
+	rd := bufio.NewReaderSize(f, 64*1024)
+	for {
+		line, tooLong, err := readLine(rd, maxLine)
+		if !tooLong && len(line) > 0 {
+			add(line)
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return s, err
+		}
 	}
 	return s, nil
+}
+
+// readLine returns the next line from rd without its line ending (\n or
+// \r\n, as bufio.ScanLines drops). A line longer
+// than max is consumed to its end and reported as tooLong, with no bytes. At
+// the end of the input it returns the last unterminated line (if any) with
+// io.EOF.
+func readLine(rd *bufio.Reader, max int) (line []byte, tooLong bool, err error) {
+	var buf []byte
+	for {
+		frag, ferr := rd.ReadSlice('\n')
+		if !tooLong {
+			if len(buf)+len(frag) > max+1 { // +1: the newline itself
+				tooLong, buf = true, nil
+			} else {
+				buf = append(buf, frag...)
+			}
+		}
+		if ferr == bufio.ErrBufferFull {
+			continue
+		}
+		if tooLong {
+			return nil, true, ferr
+		}
+		buf = bytes.TrimSuffix(buf, []byte("\n"))
+		return bytes.TrimSuffix(buf, []byte("\r")), false, ferr
+	}
 }
 
 // FormatReport renders a Summary as the human-readable table semble
