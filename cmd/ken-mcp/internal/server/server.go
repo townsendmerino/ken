@@ -165,7 +165,8 @@ func prebuiltIndexPath(dir string) string {
 
 // localPathHasPrebuilt reports whether dir is a local path carrying a
 // pre-built index at the conventional location. http(s) sources never
-// have one (they're shallow-cloned to a temp dir at request time).
+// use one: a clone's .ken/index.bin comes from the repository, not the
+// operator (repoBuilder.Build opens clones with openLiveWorkspace).
 func localPathHasPrebuilt(dir string) bool {
 	if strings.HasPrefix(dir, "http://") || strings.HasPrefix(dir, "https://") {
 		return false
@@ -174,8 +175,8 @@ func localPathHasPrebuilt(dir string) bool {
 	return err == nil
 }
 
-// openWorkspace opens dir as an engine.Workspace for the repo cache. When
-// the operator has placed a pre-built index at <dir>/.ken/index.bin
+// openWorkspace opens a local-path dir as an engine.Workspace for the repo
+// cache. When the operator has placed a pre-built index at <dir>/.ken/index.bin
 // (ADR-024, `ken build-index`) it is served frozen, with no watcher and no
 // snapshot; otherwise engine loads a snapshot or builds live and watches
 // (ADR-039, ADR-046).
@@ -208,6 +209,14 @@ func openWorkspace(ctx context.Context, dir string, opts engine.Options, logger 
 			logger.Logf(kenmcp.LogWarn, "pre-built index %s unusable (%v); live-indexing instead", prebuiltIndexPath(dir), pe.Err)
 		}
 	}
+	return openLiveWorkspace(ctx, dir, opts, logger)
+}
+
+// openLiveWorkspace opens dir without consulting a pre-built index: a
+// snapshot or a live build, watched. It is the only path for a repository
+// cloned from a URL, whose .ken/index.bin (if it carries one) came from the
+// repository, not from this server's operator.
+func openLiveWorkspace(ctx context.Context, dir string, opts engine.Options, logger *kenmcp.Logger) (*engine.Workspace, error) {
 	ws, err := engine.Open(ctx, dir, opts)
 	if err != nil {
 		return nil, err
@@ -263,7 +272,7 @@ type Config struct {
 	Transport string            // KEN_MCP_TRANSPORT: stdio or http
 	HTTP      kenmcp.HTTPConfig // the http transport's address, token and rate limit
 
-	CacheSize        int    // KEN_MCP_CACHE_SIZE
+	CacheSize        int    // KEN_MCP_CACHE_SIZE (0 is read as 1)
 	Chunker          string // KEN_MCP_CHUNKER
 	DefaultRepo      string // KEN_MCP_DEFAULT_REPO
 	NoAutoMigrations bool   // KEN_SQL_NO_AUTO_MIGRATIONS
@@ -339,7 +348,12 @@ func LoadConfig(logger *kenmcp.Logger) Config {
 		size = kenmcp.DefaultCacheSize
 	}
 	if size == 0 {
-		logger.Logf(kenmcp.LogInfo, "cache disabled via KEN_MCP_CACHE_SIZE=0")
+		// The cache cannot drop a repo's index while a tool call still uses
+		// it, so 0 means the smallest cache: one repo's index is kept, and a
+		// request for any other repo replaces it (kenmcp.NewCache would read
+		// 0 as its default size).
+		logger.Logf(kenmcp.LogInfo, "KEN_MCP_CACHE_SIZE=0: keeping at most one repo's index; a request for another repo rebuilds")
+		size = 1
 	}
 
 	chunker := envcfg.EnvEnum("KEN_MCP_CHUNKER", chunk.Names(), "regex", logger)
@@ -887,7 +901,7 @@ func (rb *repoBuilder) Build(ctx context.Context, source string) (*kenmcp.RepoBu
 	var dir string
 	var cleanup func()
 	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
-		rb.logger.Logf(kenmcp.LogInfo, "cloning %s", source)
+		rb.logger.Logf(kenmcp.LogInfo, "cloning %s", redactURLUserinfo(source))
 		d, c, err := kenmcp.CloneShallow(ctx, source)
 		if err != nil {
 			return nil, nil, err
@@ -958,7 +972,11 @@ func (rb *repoBuilder) Build(ctx context.Context, source string) (*kenmcp.RepoBu
 	if embedCache != nil {
 		wsOpts.EmbedCache = embedCache
 	}
-	ws, err := openWorkspace(ctx, dir, wsOpts, rb.logger)
+	open := openWorkspace
+	if !isLocal {
+		open = openLiveWorkspace // a clone's own .ken/index.bin is not the operator's
+	}
+	ws, err := open(ctx, dir, wsOpts, rb.logger)
 	if err != nil {
 		if cleanup != nil {
 			cleanup()
@@ -1451,6 +1469,7 @@ func wireDBTier2(ctx context.Context, logger *kenmcp.Logger, cache *kenmcp.Cache
 //
 //  1. URL form with scheme + userinfo:
 //     "postgres://alice:s3cret@h/db" → "postgres://h/db"
+//     "postgres://h/db?user=u&password=s3cret" → "postgres://h/db?password=REDACTED&user=u"
 //     "mysql://alice:s3cret@tcp(h:3306)/db" → "mysql://tcp(h:3306)/db"
 //  2. Native go-sql-driver/mysql form (no scheme):
 //     "alice:s3cret@tcp(h:3306)/db" → "tcp(h:3306)/db"
@@ -1467,6 +1486,17 @@ func wireDBTier2(ctx context.Context, logger *kenmcp.Logger, cache *kenmcp.Cache
 //
 // On URL-parse failure for the scheme'd case, returns "<redacted>"
 // rather than risking the original.
+// redactURLUserinfo returns a clone URL with any userinfo (user:token@)
+// replaced by "REDACTED@", for the log.
+func redactURLUserinfo(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.User == nil {
+		return s
+	}
+	u.User = nil
+	return strings.Replace(u.String(), "://", "://REDACTED@", 1)
+}
+
 func redactDSN(dsn string) string {
 	// Native driver DSN (no scheme): strip the userinfo. go-sql-driver's
 	// grammar is `[user[:password]@][net[(addr)]]/dbname[?params]` and it
@@ -1489,6 +1519,20 @@ func redactDSN(dsn string) string {
 		return "<redacted>"
 	}
 	u.User = nil
+	// pgx also takes the password as a query parameter (password=,
+	// sslpassword=); blank the value of any parameter named like one.
+	if q := u.Query(); len(q) > 0 {
+		redacted := false
+		for k := range q {
+			if strings.Contains(strings.ToLower(k), "pass") {
+				q.Set(k, "REDACTED")
+				redacted = true
+			}
+		}
+		if redacted {
+			u.RawQuery = q.Encode()
+		}
+	}
 	return u.String()
 }
 
