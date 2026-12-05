@@ -271,14 +271,23 @@ func applyHunks(orig, hunks []string) ([]string, error) {
 }
 
 // writeUnified writes a unified diff of one file whose listed lines (1-based, sorted) differ between a and b, which
-// have the same length. Paths carry the a/ and b/ prefixes git apply expects.
+// have the same length: a rename replaces names within lines, so the two sides have the same lines and the same
+// final newline. Paths carry the a/ and b/ prefixes git apply expects.
 func writeUnified(w *strings.Builder, file string, a, b []string, lines []int) {
 	const ctx = 3
 	fmt.Fprintf(w, "--- a/%s\n+++ b/%s\n", file, file)
-	// a trailing newline in the file shows as a last empty element; it is not a line
+	// a trailing newline in the file shows as a last empty element; it is not a line. In a file without one, the
+	// last line is followed, in the diff, by the marker git apply and patch expect.
 	n := len(a)
 	if n > 0 && a[n-1] == "" {
 		n--
+	}
+	noNL := n > 0 && n == len(a)
+	line := func(prefix, text string, at int) {
+		w.WriteString(prefix + text + "\n")
+		if noNL && at == n {
+			w.WriteString("\\ No newline at end of file\n")
+		}
 	}
 	for i := 0; i < len(lines); {
 		lo := max(lines[i]-ctx, 1)
@@ -290,20 +299,19 @@ func writeUnified(w *strings.Builder, file string, a, b []string, lines []int) {
 		fmt.Fprintf(w, "@@ -%d,%d +%d,%d @@\n", lo, hi-lo+1, lo, hi-lo+1)
 		for l := lo; l <= hi; l++ {
 			if a[l-1] == b[l-1] {
-				w.WriteString(" " + a[l-1] + "\n")
+				line(" ", a[l-1], l)
+				continue
 			}
-			if a[l-1] != b[l-1] {
-				// group a run of changed lines: removals, then additions
-				k := l
-				for k <= hi && a[k-1] != b[k-1] {
-					w.WriteString("-" + a[k-1] + "\n")
-					k++
-				}
-				for m := l; m < k; m++ {
-					w.WriteString("+" + b[m-1] + "\n")
-				}
-				l = k - 1
+			// group a run of changed lines: removals, then additions
+			k := l
+			for k <= hi && a[k-1] != b[k-1] {
+				line("-", a[k-1], k)
+				k++
 			}
+			for m := l; m < k; m++ {
+				line("+", b[m-1], m)
+			}
+			l = k - 1
 		}
 		i = j + 1
 	}
@@ -313,12 +321,13 @@ func writeUnified(w *strings.Builder, file string, a, b []string, lines []int) {
 // The files are read on every processor: a common name is in a thousand of them.
 func (r *Runner) mentions(name string, changed map[string]map[int]bool) []Mention {
 	var paths []string
-	_ = filepath.WalkDir(r.Repo, func(path string, d fs.DirEntry, err error) error {
+	root := r.realRepo() // a walk does not enter a root that is a symlink
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		if d.IsDir() {
-			if path != r.Repo && (d.Name() == "node_modules" || d.Name() == "vendor" || (len(d.Name()) > 1 && d.Name()[0] == '.')) {
+			if path != root && (d.Name() == "node_modules" || d.Name() == "vendor" || (len(d.Name()) > 1 && d.Name()[0] == '.')) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -346,7 +355,7 @@ func (r *Runner) mentions(name string, changed map[string]map[int]bool) []Mentio
 				if err != nil || !bytes.Contains(src, needle) {
 					continue
 				}
-				rel, _ := filepath.Rel(r.Repo, path)
+				rel, _ := filepath.Rel(root, path)
 				rel = filepath.ToSlash(rel)
 				m := Mention{File: rel}
 				line, counted := 1, 0 // the line of offset counted

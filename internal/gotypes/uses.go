@@ -84,9 +84,12 @@ func plainPath(p string) string {
 func packageDirs(repo string) ([]string, error) {
 	var dirs []string
 	last := ""
+	if real, rerr := filepath.EvalSymlinks(repo); rerr == nil {
+		repo = real // a walk does not enter a root that is a symlink
+	}
 	err := filepath.WalkDir(repo, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return skipUnreadable(p, repo, d, err)
 		}
 		if d.IsDir() {
 			if p != repo && skipDir(d.Name()) {
@@ -624,7 +627,7 @@ func (r *Runner) usesUnder(l *usesLoad, dir, imported string, seen map[useKey]ma
 			if !ok {
 				continue
 			}
-			p := tl.fset.Position(id.Pos())
+			p := filePosition(tl.fset, id.Pos())
 			pos := usePos{path.Join(dir, filepath.Base(p.Filename)), p.Line}
 			k := useKey{name, kind}
 			if seen[k] == nil {

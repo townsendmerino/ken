@@ -164,17 +164,22 @@ var knownArch = map[string]bool{
 // expression that does not parse counts as compiled, so a doubtful file is asked about rather than skipped.
 func (bc BuildConfig) Compiles(base, expr string) bool {
 	goos, goarch, tags := bc.goos(), bc.goarch(), bc.tags()
+	// the go command's rule: android also builds what is for linux, ios what is for darwin, illumos what is for
+	// solaris, in file names and in constraints alike
+	isOS := func(name string) bool {
+		return name == goos || goos == "android" && name == "linux" || goos == "ios" && name == "darwin" || goos == "illumos" && name == "solaris"
+	}
 	name := strings.TrimSuffix(strings.TrimSuffix(base, ".go"), "_test")
 	parts := strings.Split(name, "_")
 	if n := len(parts); n >= 2 {
 		last := parts[n-1]
 		switch {
 		case n >= 3 && knownOS[parts[n-2]] && knownArch[last]:
-			if parts[n-2] != goos || last != goarch {
+			if !isOS(parts[n-2]) || last != goarch {
 				return false
 			}
 		case knownOS[last]:
-			if last != goos {
+			if !isOS(last) {
 				return false
 			}
 		case knownArch[last]:
@@ -192,7 +197,7 @@ func (bc BuildConfig) Compiles(base, expr string) bool {
 	}
 	return x.Eval(func(tag string) bool {
 		switch {
-		case tag == goos || tag == goarch:
+		case isOS(tag) || tag == goarch:
 			return true
 		case tag == "unix":
 			return unixOS[goos]
