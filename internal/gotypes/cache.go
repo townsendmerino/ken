@@ -232,13 +232,16 @@ func (u *UsesResult) clone() *UsesResult {
 }
 
 // cacheKey names a query. It covers everything besides the tree that the answer depends on: the query, the symbol,
-// the configurations (their names and environments), the go and gopls binaries, and the process's own Go environment.
+// the engine (and whether gopls's exact lines are asked for), the configurations (their names and environments), the
+// go and gopls binaries, and the process's own Go environment.
 // The wrap command is left out: it changes when and where the work runs, not what it answers.
 func (r *Runner) cacheKey(kind string, args ...string) string {
 	h := sha256.New()
 	put := func(s string) { h.Write([]byte(s)); h.Write([]byte{0}) }
 	put(kind)
 	put(r.Repo)
+	put(r.Engine)
+	put(strconv.FormatBool(r.GoplsExact))
 	for _, a := range args {
 		put(a)
 	}
@@ -301,7 +304,7 @@ func cached[T answer](r *Runner, kind string, args []string, compute func() (T, 
 	if kind == "rename" {
 		scanOf = scanTreeWithDocs // the plan lists lines in .md files and in testdata too
 	}
-	stats, err := scanOf(r.Repo)
+	stats, err := scanOf(r.realRepo())
 	if err != nil {
 		return compute()
 	}
@@ -319,7 +322,7 @@ func cached[T answer](r *Runner, kind string, args []string, compute func() (T, 
 	if !isIncomplete(res) {
 		// An edit during the query could leave the answer built from a mixture of two trees; if the tree is not the
 		// one scanned before the query, do not remember it.
-		if after, err := scanOf(r.Repo); err == nil && fingerprint(after, scanned) == fingerprint(stats, scanned) {
+		if after, err := scanOf(r.realRepo()); err == nil && fingerprint(after, scanned) == fingerprint(stats, scanned) {
 			r.Cache.store(key, r.Repo, stats, scanned, res)
 		}
 	}

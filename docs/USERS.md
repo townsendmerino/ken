@@ -420,7 +420,7 @@ The env vars you'll actually touch:
 | `KEN_MCP_MODE` | `hybrid` | Retrieval mode: `bm25`/`semantic`/`hybrid`. Serves `bm25` while the model is missing — fetched on first run by default (`KEN_MCP_AUTO_FETCH`). |
 | `KEN_MCP_MODEL_DIR` | `~/.ken/model` | Model2Vec snapshot dir. Empty ⇒ bm25-only. |
 | `KEN_MCP_CHUNKER` | `regex` | Chunker: `regex`/`treesitter`/`line`/`markdown`. |
-| `KEN_MCP_CACHE_SIZE` | `16` | Repo LRU bound. `0` disables caching. |
+| `KEN_MCP_CACHE_SIZE` | `16` | Repo LRU bound. `0` keeps a single repo's index (a request for another repo rebuilds). |
 | `KEN_MCP_LOG_LEVEL` | `warn` | `debug`/`info`/`warn`/`error`. Logs go to stderr. |
 | `KEN_ENRICH` | (enabled) | Arm B structural enrichment. Set to `off` to build indexes without it (every build path; a pre-built index keeps what it was built with, and `status` shows which). |
 | `KEN_ANN` | (exact `flat`) | Dense vector store: `flat-i8` (about 80% less dense-store memory; use at large-repository scale) or `flat-binary-i8` (fastest at repo scale). The measured cost of either is about 0.001 NDCG@10 on the semble benchmark in hybrid mode (not distinguishable from zero), with recall@10 unchanged. `status` shows the store the loaded index is serving. |

@@ -336,6 +336,8 @@ func Run(ctx context.Context, o Options, p *Patch) (*EditCheck, error) {
 		return nil, err
 	}
 	defer s.Close()
+	// at the deadline the server is stopped, so that a write to one that no longer reads returns
+	defer context.AfterFunc(ctx, s.Close)()
 
 	_, version := s.ServerInfo()
 	if version == "" {
@@ -358,7 +360,7 @@ func Run(ctx context.Context, o Options, p *Patch) (*EditCheck, error) {
 		}
 	}
 
-	before, _, err := pullAll(ctx, s, o, files)
+	before, failedBefore, err := pullAll(ctx, s, o, files)
 	if err != nil {
 		return nil, err
 	}
@@ -377,19 +379,40 @@ func Run(ctx context.Context, o Options, p *Patch) (*EditCheck, error) {
 			all = append(all, abs)
 		}
 	}
-	after, failed, err := pullAll(ctx, s, o, all)
+	after, failedAfter, err := pullAll(ctx, s, o, all)
 	if err != nil {
 		return nil, err
 	}
-	res.Checked = len(all) - len(failed)
-	for i, f := range failed {
-		if i == 0 {
-			res.UnaskedWhy = f.why
+	// A file either pass could not ask is left out of the comparison: without both answers, its errors would count
+	// as new (refused before) or as fixed (refused after).
+	failed := map[string]string{}
+	for _, f := range append(failedBefore, failedAfter...) {
+		if _, have := failed[f.file]; !have {
+			failed[f.file] = f.why
 		}
-		res.Unasked = append(res.Unasked, rel(root, f.file))
+	}
+	var compared []string
+	for _, f := range all {
+		if _, skip := failed[f]; !skip {
+			compared = append(compared, f)
+		}
+	}
+	res.Checked = len(compared)
+	var unasked []string
+	for _, f := range all {
+		if _, ok := failed[f]; ok {
+			unasked = append(unasked, f)
+		}
+	}
+	sort.Strings(unasked)
+	for i, f := range unasked {
+		if i == 0 {
+			res.UnaskedWhy = failed[f]
+		}
+		res.Unasked = append(res.Unasked, rel(root, f))
 	}
 
-	res.Compare(p, all, before, after, o.Server.ImportsNewFile)
+	res.Compare(p, compared, before, after, o.Server.ImportsNewFile)
 	res.Seconds = float64(int(time.Since(start).Seconds()*100)) / 100
 	return res, nil
 }

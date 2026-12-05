@@ -21,6 +21,40 @@ pre-built binaries.
 
 ### Fixed
 
+- **Two clones of the same URL no longer share a directory.** ken-mcp cloned every copy of a URL into one path under
+  `$TMPDIR/ken-mcp/` and cleared it first, so a second ken-mcp process (or a rebuild after the cache was purged)
+  deleted the first one's working tree, and either one's cleanup deleted the other's. Each clone now gets its own
+  directory. A process that dies without cleaning up leaves its clone behind.
+- **A cancelled request no longer fails the other requests waiting on the same repo build.** The build runs under the
+  context of the request that started it; a waiting request whose own context is live now retries the build, and a
+  waiting request whose own context ends returns at once instead of waiting for the build.
+- **`KEN_MCP_CACHE_SIZE=0` keeps one repo's index.** It was documented and logged as "caching disabled" but kept the
+  default 16. It now keeps a single repo (a request for another repo rebuilds); USERS.md, the startup log line and
+  `ken doctor` say so.
+- **A repository cloned by URL is indexed from its files, not from a `.ken/index.bin` it carries.** That file is the
+  operator's pre-built index for a local path; in a clone it came from the repository, and it either made the clone
+  fail to index (built for another chunker or mode) or was served in place of the repository's contents.
+- **`recently_changed` works on a linked git worktree and on a subdirectory of a repository.** It failed with
+  "cannot resolve HEAD" and "not a git repository"; a subdirectory's file paths are reported relative to it.
+- **A password given as a DSN query parameter (`password=`, `sslpassword=`) no longer appears in ken-mcp's startup
+  log.**
+- **Credentials in a clone URL (`https://user:token@host/…`) no longer appear in ken-mcp's log or in tool error text.**
+- **Token-savings stats for repos given by URL count the files' sizes.** They were looked up under the URL string
+  instead of the clone directory, so every such search recorded no savings.
+- **`ken search` previews no longer cut a line inside a multi-byte character.**
+- **The ken-mcp `status` tool reports on the model directories the server loads from.** It looked at the CLI's
+  `KEN_MODEL_DIR` / `KEN_RERANK_MODEL_DIR` (else `~/.ken/model`), while ken-mcp loads from `KEN_MCP_MODEL_DIR` /
+  `KEN_MCP_RERANK_MODEL_DIR`, so it could call a model missing while hybrid was being served, or the reverse. Servers
+  built on `mcp.NewServer` can pass the directories through the new `Config.EmbedModelDir` / `Config.RerankModelDir`.
+- **`ken hook` exits 0 on a usage error.** An unknown flag or subcommand, or a bad `--timeout`/`--max`, used to exit 2, which Claude Code takes as a decision: every Edit/Write was refused (PreToolUse) or the turn held open (Stop). The usage text still goes to standard error, and a panic in the hook is recovered.
+- **Rename patches apply to files with no final newline.** `go_rename_plan`, `ts_rename_plan`, `py_rename_plan` and their `ken go|ts|py rename-plan` commands wrote a patch `git apply` rejected when a renamed line was within three lines of the end of such a file; the patch now carries `\ No newline at end of file`.
+- **A language server can no longer crash or hang ken.** A Content-Length too large for an int panicked ken-mcp (now: the session ends with an error, and messages and header lines are bounded); a server that stopped reading its input held a call past its deadline and `Close` for ever; and `Close` waited for a child of the server that kept its standard error open.
+- **The TypeScript and Python edit checks leave out a file the server refused in either pass.** A file refused before the edit had its existing errors reported as new ("WOULD NOT COMPILE"), and one refused after it had them counted as fixed; such a file is now listed as not asked about and the answer is incomplete.
+- **`go_check_edit`:** the `existing` errors are placed on their lines before the edit (they were on wrong lines when the edit moved lines in that file), and a file moved with `move_to` no longer reports the `go vet` problems it already had as new.
+- **The Go typed tools work on a repository path that is a symlink, one with an unreadable directory, and generated code with `//line` directives.** `go_references`, `go_implementations`, `go_rename_plan` and `go_uses` answered "no declaration" through a symlinked root (answers are still spelled relative to the path given), failed outright on any directory they could not read, and asked at the wrong line in goyacc-style output.
+- **`ken go rename-plan --patch FILE` leaves FILE alone when the plan is refused** (it was emptied).
+- **`ken hook stop` no longer drops an error it kept when more than 200 errors stand at the end of the turn.**
+- **Smaller Go typed tier fixes:** a pooled gopls started while the pool was closing is stopped; GOOS android, ios and illumos build configurations count `_linux`/`_darwin`/`_solaris` files and tags as the go command does; the answer cache tells answers of different engines (and `GoplsExact`) apart; and mypy's clean run reports the number of files it checked.
 - **A scoped hybrid search no longer returns files outside the scope.** With `path_contains`, `languages` or
   `exclude_path_contains` (or `engine.SearchOptions.Scope`), a symbol query such as `Parser` could return a definition
   from a file outside the scope whose name matched, because the definition boosts scanned the whole corpus. They now
