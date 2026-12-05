@@ -135,6 +135,9 @@ func ParseTask(data []byte) (Task, error) {
 func LoadTasks(path string, sliceName string, pythonBin string) ([]Task, error) {
 	var reader io.Reader
 	var cleanup func()
+	// finish reports a failure of the parquet reader subprocess once all
+	// its output has been read; nil for a plain JSONL file.
+	finish := func() error { return nil }
 
 	if strings.HasSuffix(path, ".parquet") {
 		if pythonBin == "" {
@@ -145,19 +148,40 @@ df = pd.read_parquet(sys.argv[1])
 for row in df.to_dict(orient='records'):
     sys.stdout.write(json.dumps(row) + '\n')
 `
-		cmd := exec.CommandContext(context.Background(), pythonBin, "-c", script, path)
+		ctx, cancel := context.WithCancel(context.Background())
+		cmd := exec.CommandContext(ctx, pythonBin, "-c", script, path)
 		out, err := cmd.StdoutPipe()
 		if err != nil {
+			cancel()
 			return nil, fmt.Errorf("open python pipe: %w", err)
 		}
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		if err := cmd.Start(); err != nil {
+			cancel()
 			return nil, fmt.Errorf("start python parquet reader: %w: %s", err, stderr.String())
 		}
 		reader = out
+		// The reader writes rows as it converts them, so a failure part-way
+		// (an unserializable cell, an unreadable row group) leaves a valid
+		// prefix on stdout. Its exit status decides whether that prefix is
+		// the whole file.
+		waited := false
+		finish = func() error {
+			waited = true
+			if err := cmd.Wait(); err != nil {
+				return fmt.Errorf("python parquet reader: %w: %s", err, strings.TrimSpace(stderr.String()))
+			}
+			return nil
+		}
 		cleanup = func() {
-			_ = cmd.Wait()
+			if !waited {
+				// Early return: stop the reader rather than block on a
+				// pipe nobody drains.
+				cancel()
+				_ = cmd.Wait()
+			}
+			cancel()
 		}
 	} else {
 		f, err := os.Open(path)
@@ -187,6 +211,9 @@ for row in df.to_dict(orient='records'):
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("read tasks: %w", err)
+	}
+	if err := finish(); err != nil {
+		return nil, err
 	}
 
 	return FilterTasks(allTasks, sliceName)

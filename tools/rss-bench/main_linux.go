@@ -104,22 +104,35 @@ func main() {
 	fmt.Fprintf(os.Stderr, "server stderr log:        %s\n", stderrLog.Name())
 }
 
-// readStatus reads VmRSS + VmHWM (in KiB) from /proc/<pid>/status.
+// readStatus reads VmRSS + VmHWM (in KiB) from /proc/<pid>/status. ok is
+// false once the process has exited: the server is reaped only at the end
+// of main, so a crashed server lingers as a zombie whose status file still
+// exists but carries State Z (or X) and no Vm* lines — read as a live
+// process, that would be a 0 MiB sample.
 func readStatus(pid int) (rssKB, hwmKB int64, ok bool) {
 	f, err := os.Open(fmt.Sprintf("/proc/%d/status", pid))
 	if err != nil {
 		return 0, 0, false
 	}
 	defer f.Close()
+	sawRSS := false
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := sc.Text()
 		switch {
+		case strings.HasPrefix(line, "State:"):
+			if fs := strings.Fields(line); len(fs) >= 2 && (fs[1] == "Z" || fs[1] == "X") {
+				return 0, 0, false
+			}
 		case strings.HasPrefix(line, "VmRSS:"):
 			rssKB = kbField(line)
+			sawRSS = true
 		case strings.HasPrefix(line, "VmHWM:"):
 			hwmKB = kbField(line)
 		}
+	}
+	if sc.Err() != nil || !sawRSS {
+		return 0, 0, false
 	}
 	return rssKB, hwmKB, true
 }

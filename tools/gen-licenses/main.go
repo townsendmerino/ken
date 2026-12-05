@@ -8,7 +8,8 @@
 //	go run ./tools/gen-licenses > THIRD_PARTY_LICENSES.md
 //
 // Lists only modules that compile into the released ken / ken-mcp binaries (per
-// `go list -deps`), skipping test-only modules pulled in via deps' test code.
+// `go list -deps`, unioned over every release GOOS/GOARCH), skipping test-only
+// modules pulled in via deps' test code.
 package main
 
 import (
@@ -91,21 +92,35 @@ func main() {
 	fmt.Print(b.String())
 }
 
+// releaseTargets are the GOOS/GOARCH pairs .goreleaser.yml builds ken and
+// ken-mcp for. Platform-specific imports differ between them (the windows
+// build links github.com/Microsoft/go-winio through xanzy/ssh-agent, which no
+// darwin or linux build does), so the module set is the union over all of
+// them, not whatever the host happens to be.
+var releaseTargets = [][2]string{
+	{"darwin", "amd64"}, {"darwin", "arm64"},
+	{"linux", "amd64"}, {"linux", "arm64"},
+	{"windows", "amd64"}, {"windows", "arm64"},
+}
+
 // runtimeModulePaths is the set of non-main module paths that compile into the
-// released binaries.
+// released binaries on any release target.
 func runtimeModulePaths(root string) map[string]bool {
-	out := goList(root, "list", "-deps", "-json", "./cmd/ken", "./cmd/ken-mcp")
 	paths := map[string]bool{}
-	dec := json.NewDecoder(bytes.NewReader(out))
-	for {
-		var p pkgJSON
-		if err := dec.Decode(&p); err == io.EOF {
-			break
-		} else if err != nil {
-			fatal(fmt.Errorf("decode go list -deps: %w", err))
-		}
-		if p.Module != nil && p.Module.Path != "" && !p.Module.Main {
-			paths[p.Module.Path] = true
+	for _, tgt := range releaseTargets {
+		env := []string{"GOOS=" + tgt[0], "GOARCH=" + tgt[1], "CGO_ENABLED=0"}
+		out := goListEnv(root, env, "list", "-deps", "-json", "./cmd/ken", "./cmd/ken-mcp")
+		dec := json.NewDecoder(bytes.NewReader(out))
+		for {
+			var p pkgJSON
+			if err := dec.Decode(&p); err == io.EOF {
+				break
+			} else if err != nil {
+				fatal(fmt.Errorf("decode go list -deps (%s/%s): %w", tgt[0], tgt[1], err))
+			}
+			if p.Module != nil && p.Module.Path != "" && !p.Module.Main {
+				paths[p.Module.Path] = true
+			}
 		}
 	}
 	return paths
@@ -131,7 +146,16 @@ func allModules(root string) map[string]modJSON {
 }
 
 func goList(root string, args ...string) []byte {
+	return goListEnv(root, nil, args...)
+}
+
+// goListEnv is goList with extra environment entries appended to the
+// process environment (later entries win).
+func goListEnv(root string, env []string, args ...string) []byte {
 	c := exec.Command("go", args...)
+	if env != nil {
+		c.Env = append(os.Environ(), env...)
+	}
 	c.Dir = root
 	c.Stderr = os.Stderr
 	out, err := c.Output()
