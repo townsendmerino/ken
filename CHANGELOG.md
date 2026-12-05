@@ -45,6 +45,32 @@ pre-built binaries.
 
 None of these changes the enrichment label, so search ranking is unchanged.
 
+- **Methods and functions are attributed correctly in more shapes.** These change the enrichment label of a file
+  that uses them, so hybrid ranking with enrichment on (the default) changes for those files; rebuild an existing
+  index to pick the new labels up: for `ken-mcp`, delete `<repo>/.ken/snapshot.bin` and `snapshot.manifest` (or
+  run once with `KEN_MCP_SNAPSHOT=0`), since a snapshot of an unchanged repository is reused as it is. On the
+  63-repository semble benchmark corpus 99 of 40,688 labelled files change label (Kotlin 33, Ruby 30, TypeScript 21,
+  JavaScript 10, C++ 5) and hybrid NDCG@10 is unchanged (0.8432 before and after, every repository identical to
+  four decimals).
+  - Go: a method on a pointer to a generic type (`func (s *Stack[T]) Push`) is a method of `Stack`; it was a
+    top-level function.
+  - C++: an out-of-line method under a namespace or on a class template (`void ui::Widget::draw()`,
+    `void Box<T>::put()`) is a method of `Widget` / `Box`; it was named `Widget::draw` in class `ui`, or was a
+    top-level function.
+  - Dart: each method is recorded once, with its class; every method was also recorded a second time with no class.
+  - A function defined inside another function's body (Python, Kotlin, Scala, Rust, Swift, Dart) is no longer a
+    method of the enclosing class, and the label never names such a nested function as the file's function
+    (in JavaScript, TypeScript and PHP it could).
+  - TypeScript `abstract class`, Kotlin `enum class` and one-line `object Name { … }`, and PHP 8.1 `enum` are
+    classes holding their methods; their methods were top-level functions, or (Kotlin `enum class`) dropped with
+    their calls. A method of an anonymous class (Java `new Runnable() { … }`, PHP `new class { … }`) is a method
+    of no class, not of the class around it.
+  - TypeScript/JavaScript generator functions (`function* gen()`) are functions, and `throw new errors.NotFound()`
+    (TypeScript) and `raise Errors::NotFound.new` (Ruby) record `NotFound` as raised.
+- **Kotlin and Scala imports record the name they bind**: `import a.b.C as D` binds `D`, Scala
+  `import a.b.{X, Y => Z}` binds `X` and `Z`, and a wildcard import binds nothing (it recorded the package's last
+  segment). Imports are not part of the label.
+
 ## [1.20.1] — 2026-11-25 — aikit v1.80.0
 
 ### Changed
