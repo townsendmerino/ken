@@ -61,7 +61,7 @@ func resolveBundleForTool(ctx context.Context, cfg *Config, repoArg, outputMode 
 	}
 	bundle, err := cfg.Cache.GetBundle(ctx, repo)
 	if err != nil {
-		return nil, errorResult(outputMode, fmt.Sprintf("failed to index %s: %v", repo, err))
+		return nil, errorResult(outputMode, fmt.Sprintf("failed to index %s: %v", redactURLUserinfo(repo), err))
 	}
 	return bundle, nil
 }

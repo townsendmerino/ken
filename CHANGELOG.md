@@ -21,6 +21,31 @@ pre-built binaries.
 
 ### Fixed
 
+- **Two clones of the same URL no longer share a directory.** ken-mcp cloned every copy of a URL into one path under
+  `$TMPDIR/ken-mcp/` and cleared it first, so a second ken-mcp process (or a rebuild after the cache was purged)
+  deleted the first one's working tree, and either one's cleanup deleted the other's. Each clone now gets its own
+  directory. A process that dies without cleaning up leaves its clone behind.
+- **A cancelled request no longer fails the other requests waiting on the same repo build.** The build runs under the
+  context of the request that started it; a waiting request whose own context is live now retries the build, and a
+  waiting request whose own context ends returns at once instead of waiting for the build.
+- **`KEN_MCP_CACHE_SIZE=0` keeps one repo's index.** It was documented and logged as "caching disabled" but kept the
+  default 16. It now keeps a single repo (a request for another repo rebuilds); USERS.md, the startup log line and
+  `ken doctor` say so.
+- **A repository cloned by URL is indexed from its files, not from a `.ken/index.bin` it carries.** That file is the
+  operator's pre-built index for a local path; in a clone it came from the repository, and it either made the clone
+  fail to index (built for another chunker or mode) or was served in place of the repository's contents.
+- **`recently_changed` works on a linked git worktree and on a subdirectory of a repository.** It failed with
+  "cannot resolve HEAD" and "not a git repository"; a subdirectory's file paths are reported relative to it.
+- **A password given as a DSN query parameter (`password=`, `sslpassword=`) no longer appears in ken-mcp's startup
+  log.**
+- **Credentials in a clone URL (`https://user:token@host/…`) no longer appear in ken-mcp's log or in tool error text.**
+- **Token-savings stats for repos given by URL count the files' sizes.** They were looked up under the URL string
+  instead of the clone directory, so every such search recorded no savings.
+- **`ken search` previews no longer cut a line inside a multi-byte character.**
+- **The ken-mcp `status` tool reports on the model directories the server loads from.** It looked at the CLI's
+  `KEN_MODEL_DIR` / `KEN_RERANK_MODEL_DIR` (else `~/.ken/model`), while ken-mcp loads from `KEN_MCP_MODEL_DIR` /
+  `KEN_MCP_RERANK_MODEL_DIR`, so it could call a model missing while hybrid was being served, or the reverse. Servers
+  built on `mcp.NewServer` can pass the directories through the new `Config.EmbedModelDir` / `Config.RerankModelDir`.
 - **The `outline` tool no longer says whether a file outside the repository exists.** Given a path such as
   `../secret.txt` that matched no indexed file, it looked the path up on disk to explain the miss and answered
   "exists but is not in the structural index" for an existing file, so a client could test for any file the
@@ -43,7 +68,8 @@ pre-built binaries.
   directory's name. A function in `package main`, an external test package, or any package not named after its
   directory was reported as called by no test.
 
-None of these changes the enrichment label, so search ranking is unchanged.
+None of the `outline`, structural-index and `go_check_edit` fixes above changes the enrichment label, so search
+ranking is unchanged by them.
 
 - **Methods and functions are attributed correctly in more shapes.** These change the enrichment label of a file
   that uses them, so hybrid ranking with enrichment on (the default) changes for those files; rebuild an existing

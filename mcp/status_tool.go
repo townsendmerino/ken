@@ -63,7 +63,17 @@ func handleStatus(ctx context.Context, cfg *Config, args StatusArgs) (*sdk.CallT
 		}
 	}
 
-	return renderStatusResult(status.Build(withStatusEnv(opts)), args)
+	opts = withStatusEnv(opts)
+	// Report on the directories this server loads its models from when its
+	// program said what they are (ken-mcp reads KEN_MCP_MODEL_DIR, not the
+	// CLI's KEN_MODEL_DIR).
+	if cfg.EmbedModelDir != "" {
+		opts.EmbedModelDir = cfg.EmbedModelDir
+	}
+	if cfg.RerankModelDir != "" {
+		opts.RerankModelDir = cfg.RerankModelDir
+	}
+	return renderStatusResult(status.Build(opts), args)
 }
 
 // runStatus is the mcp.Run path's status handler. Embedded-
