@@ -184,13 +184,24 @@ func extractCppFunc(src []byte, n *gotreesitter.Node, lang *gotreesitter.Languag
 		case "identifier", "field_identifier":
 			fn.Name = nodeText(src, inner)
 		case "qualified_identifier":
-			// Out-of-line method def. Scope = class name; the
-			// `name` field is the method identifier.
-			if scope := inner.ChildByFieldName("scope", lang); scope != nil {
-				recvType = cppScopeLeaf(src, scope, lang)
-			}
-			if name := inner.ChildByFieldName("name", lang); name != nil {
-				fn.Name = nodeText(src, name)
+			// Out-of-line method def. `ns::Widget::draw` nests to the
+			// right: qualified_identifier(scope ns, name
+			// qualified_identifier(scope Widget, name draw)). The class
+			// is the innermost scope; the method is its name.
+			q := inner
+			for {
+				if scope := q.ChildByFieldName("scope", lang); scope != nil {
+					recvType = cppScopeLeaf(src, scope, lang)
+				}
+				name := q.ChildByFieldName("name", lang)
+				if name != nil && name.Type(lang) == "qualified_identifier" {
+					q = name
+					continue
+				}
+				if name != nil {
+					fn.Name = nodeText(src, name)
+				}
+				break
 			}
 		case "destructor_name":
 			// `~Foo` — destructor; record as `~Foo`. Useful so
@@ -385,6 +396,9 @@ func cppScopeLeaf(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language)
 	switch n.Type(lang) {
 	case "namespace_identifier", "type_identifier", "identifier":
 		return nodeText(src, n)
+	case "template_type":
+		// `Foo<T>::bar` — the class is the template's name.
+		return cppScopeLeaf(src, n.ChildByFieldName("name", lang), lang)
 	case "qualified_identifier":
 		// Nested scope `A::B::method` — recurse on the name
 		// field (the rightmost component below this scope).
