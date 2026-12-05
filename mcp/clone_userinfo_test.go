@@ -27,6 +27,10 @@ func TestCloneURLUserinfo_NotInToolErrors(t *testing.T) {
 	if got := extractText(t, res); strings.Contains(got, "tok3nSECRET") {
 		t.Errorf("search error text carries the token: %q", got)
 	}
+	res, _, _ = handleDefinition(context.Background(), cfg, DefinitionArgs{Symbol: "x", repoArg: repoArg{Repo: repo}})
+	if got := extractText(t, res); strings.Contains(got, "tok3nSECRET") {
+		t.Errorf("definition error text carries the token: %q", got)
+	}
 	res, _, _ = handleRecentlyChanged(context.Background(), cfg, RecentlyChangedArgs{Repo: repo})
 	if got := extractText(t, res); strings.Contains(got, "tok3nSECRET") {
 		t.Errorf("recently_changed error text carries the token: %q", got)
