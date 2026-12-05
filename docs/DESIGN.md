@@ -644,7 +644,7 @@ Per-process repo→Index cache (`mcp/cache.go`):
 - LRU bound (`KEN_MCP_CACHE_SIZE`, default 16). Concurrent first-access requests for the same key dedupe via `golang.org/x/sync/singleflight`.
 - Eviction invokes `cleanup()` to `rm -rf` temp clone dirs.
 
-http(s) URLs shallow-clone via `go-git` to `$TMPDIR/ken-mcp/<sha256-prefix>/`. No authentication is configured — private repos are out of scope for v1.
+http(s) URLs shallow-clone via `go-git` to `$TMPDIR/ken-mcp/<sha256-prefix>-<random>/` (a fresh directory per clone, so two clones of one URL never share a tree). No authentication is configured — private repos are out of scope for v1.
 
 ### Env vars
 

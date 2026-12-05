@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -24,7 +25,8 @@ const MaxRecentlyChangedCommits = 100
 const DefaultRecentlyChangedCommits = 10
 
 // handleRecentlyChanged implements the `recently_changed` MCP tool.
-// Opens the repo at the resolved path via go-git PlainOpen, walks
+// Opens the repo at the resolved path (or the repository containing it,
+// including a linked worktree) via go-git, walks
 // HEAD's history N commits back, and formats each commit + its
 // file changes as markdown.
 //
@@ -55,7 +57,7 @@ func handleRecentlyChanged(ctx context.Context, cfg *Config, args RecentlyChange
 		bundle, berr := cfg.Cache.GetBundle(ctx, source)
 		if berr != nil {
 			return errorResult(args.Output, fmt.Sprintf(
-				"recently_changed: failed to prepare %s: %v", source, berr)), nil, nil
+				"recently_changed: failed to prepare %s: %v", redactURLUserinfo(source), berr)), nil, nil
 		}
 		gitDir = bundle.workspace().Root()
 		shallowNote = "_Note: URL repos are indexed from a shallow (depth-1) clone, so git history here is limited to the most recent commit(s). Clone the repo locally and pass its path for full history._"
@@ -63,7 +65,7 @@ func handleRecentlyChanged(ctx context.Context, cfg *Config, args RecentlyChange
 	if st, err := os.Stat(gitDir); err != nil || !st.IsDir() {
 		return errorResult(args.Output, fmt.Sprintf(
 			"recently_changed: %q is not a directory. Pass a local path containing a git working tree.",
-			source)), nil, nil
+			redactURLUserinfo(source))), nil, nil
 	}
 
 	n := args.N
@@ -74,13 +76,21 @@ func handleRecentlyChanged(ctx context.Context, cfg *Config, args RecentlyChange
 		n = MaxRecentlyChangedCommits
 	}
 
-	repo, err := git.PlainOpen(gitDir)
+	// DetectDotGit: a subdirectory of a repository is a repository too (ken
+	// indexes and searches one fine). EnableDotGitCommonDir: a linked
+	// worktree's .git names a directory holding only HEAD; refs and objects
+	// are in the main repository's common dir.
+	repo, err := git.PlainOpenWithOptions(gitDir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
 	if err != nil {
 		return errorResult(args.Output, fmt.Sprintf(
 			"recently_changed: %q is not a git repository: %v. Pass a directory that "+
 				"contains a .git folder (or a worktree of one).",
-			source, err)), nil, nil
+			redactURLUserinfo(source), err)), nil, nil
 	}
+	// Commits name files from the repository root; when the repo argument is
+	// a subdirectory, report (and filter) paths relative to it, like every
+	// other tool does.
+	subdir := repoSubdir(repo, gitDir)
 	head, err := repo.Head()
 	if err != nil {
 		return errorResult(args.Output, fmt.Sprintf("recently_changed: cannot resolve HEAD: %v", err)), nil, nil
@@ -122,10 +132,13 @@ func handleRecentlyChanged(ctx context.Context, cfg *Config, args RecentlyChange
 		if ferr != nil {
 			continue
 		}
+		if subdir != "" {
+			files = withinSubdir(files, subdir)
+		}
 		if pathFilter != "" {
 			files = filterByPrefix(files, pathFilter)
 		}
-		if pathFilter != "" && len(files) == 0 {
+		if (pathFilter != "" || subdir != "") && len(files) == 0 {
 			continue
 		}
 		rows = append(rows, commitRow{
@@ -167,6 +180,11 @@ func handleRecentlyChanged(ctx context.Context, cfg *Config, args RecentlyChange
 			msg = fmt.Sprintf(
 				"No commits in the last %d touched %q. Try a larger n or a less-specific path.",
 				considered, pathFilter)
+		}
+		if pathFilter == "" && subdir != "" {
+			msg = fmt.Sprintf(
+				"No commits in the last %d touched this directory (%s in its repository). Try a larger n.",
+				considered, subdir)
 		}
 		if shallowNote != "" {
 			msg = shallowNote + "\n\n" + msg
@@ -258,6 +276,41 @@ func commitChangedFiles(ctx context.Context, c *object.Commit) ([]string, error)
 	}
 	sort.Strings(paths)
 	return paths, nil
+}
+
+// repoSubdir is dir's slash-separated path below the root of repo's working
+// tree, or "" when dir is that root (or the root can't be determined).
+func repoSubdir(repo *git.Repository, dir string) string {
+	wt, err := repo.Worktree()
+	if err != nil {
+		return ""
+	}
+	root, err1 := filepath.EvalSymlinks(wt.Filesystem.Root())
+	abs, err2 := filepath.Abs(dir)
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return filepath.ToSlash(rel)
+}
+
+// withinSubdir keeps the repository-root-relative paths under subdir and
+// returns them relative to subdir.
+func withinSubdir(paths []string, subdir string) []string {
+	prefix := subdir + "/"
+	out := paths[:0]
+	for _, p := range paths {
+		if rest, ok := strings.CutPrefix(p, prefix); ok {
+			out = append(out, rest)
+		}
+	}
+	return out
 }
 
 func filterByPrefix(paths []string, prefix string) []string {
