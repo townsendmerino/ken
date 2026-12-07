@@ -31,7 +31,7 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/townsendmerino/aikit/chunk/treesitter"
+	_ "github.com/townsendmerino/aikit/chunk/treesitter/v2"
 	"github.com/townsendmerino/ken/bench/internal/benchenv"
 	"github.com/townsendmerino/ken/internal/search"
 	"github.com/townsendmerino/ken/internal/structural"

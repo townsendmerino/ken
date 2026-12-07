@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // parse is the test convenience wrapper that asserts no error and

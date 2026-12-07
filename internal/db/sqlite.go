@@ -30,7 +30,7 @@ import (
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (sql.Open("sqlite", ...))
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // sqliteDB is the engine label used in the freshness header

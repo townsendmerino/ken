@@ -3,7 +3,7 @@ package engine
 import (
 	"io/fs"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/embed"
 
 	"github.com/townsendmerino/ken/internal/repo"
 	"github.com/townsendmerino/ken/internal/search"

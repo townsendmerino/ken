@@ -32,7 +32,7 @@ import (
 	"fmt"
 	"io/fs"
 
-	"github.com/townsendmerino/aikit/chunk/markdown"
+	"github.com/townsendmerino/aikit/v2/chunk/markdown"
 )
 
 // Section is a heading-bounded region of a markdown file, in file order.

@@ -29,7 +29,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/townsendmerino/aikit/bm25"
+	"github.com/townsendmerino/aikit/v2/bm25"
 )
 
 // Mutation is one applied change plus the ground truth needed to

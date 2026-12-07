@@ -28,11 +28,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/townsendmerino/aikit/encoder"
+	"github.com/townsendmerino/aikit/v2/encoder"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 	"github.com/townsendmerino/ken/engine"
 	"github.com/townsendmerino/ken/internal/embedcache"
 	"github.com/townsendmerino/ken/internal/envcfg"

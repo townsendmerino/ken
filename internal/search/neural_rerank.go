@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/encoder"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	"github.com/townsendmerino/aikit/v2/encoder"
 )
 
 // DefaultRerankerCacheSize bounds the per-reranker doc-embedding LRU.

@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 func findTestModelDir(t *testing.T) string {

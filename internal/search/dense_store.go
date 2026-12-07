@@ -4,9 +4,9 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/linalg"
-	"github.com/townsendmerino/aikit/linalg/bitvec"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg/bitvec"
 )
 
 // Memory layouts mirroring internal aikit/ann structs for zero-copy row compaction,

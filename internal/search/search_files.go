@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/fuse"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/fuse"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // ArmRanks is a chunk's 1-based rank in each retrieval arm's whole-index

@@ -3,8 +3,8 @@ package search
 import (
 	"math/bits"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
 )
 
 // ChunkSet is a per-query set of chunk indexes: the scope a search is

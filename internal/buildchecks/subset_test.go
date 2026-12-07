@@ -9,7 +9,7 @@ import (
 
 	"github.com/odvcencio/gotreesitter/grammars"
 
-	"github.com/townsendmerino/aikit/chunk/treesitter"
+	"github.com/townsendmerino/aikit/chunk/treesitter/v2"
 )
 
 // TestSubsetTagsMatchKenToTreeSitter is the ADR-033 drift guard. ken's

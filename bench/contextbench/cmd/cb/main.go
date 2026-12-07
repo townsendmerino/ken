@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/chunk/treesitter"
+	"github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	"github.com/townsendmerino/aikit/v2/chunk"
 	"github.com/townsendmerino/ken/bench/contextbench"
 	"github.com/townsendmerino/ken/bench/internal/benchenv"
 	"github.com/townsendmerino/ken/internal/structural"

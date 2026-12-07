@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 	"github.com/townsendmerino/ken/internal/search"
 
-	_ "github.com/townsendmerino/aikit/chunk/regex"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex"
 )
 
 // repoBuilder.Build was extracted from a ~15-variable closure inside main

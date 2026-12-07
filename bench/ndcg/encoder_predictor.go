@@ -48,9 +48,9 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/embed"
 
 	"github.com/townsendmerino/ken/internal/search"
 )

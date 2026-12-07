@@ -8,9 +8,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/townsendmerino/aikit/chunk"
-	_ "github.com/townsendmerino/aikit/chunk/regex"
-	"github.com/townsendmerino/aikit/encoder"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex"
+	"github.com/townsendmerino/aikit/v2/encoder"
 )
 
 // Tiny corpus used by the integration tests below. Distinct enough to

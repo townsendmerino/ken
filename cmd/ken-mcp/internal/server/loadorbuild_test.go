@@ -11,7 +11,7 @@ import (
 	"github.com/townsendmerino/ken/engine"
 	"github.com/townsendmerino/ken/internal/search"
 
-	_ "github.com/townsendmerino/aikit/chunk/regex"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex"
 )
 
 // writeCorpus lays down a tiny bm25-indexable corpus and returns its dir.

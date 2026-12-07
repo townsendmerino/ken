@@ -18,7 +18,7 @@ import (
 	"crypto/sha256"
 	"sync/atomic"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 // chunkEncodeCount counts per-chunk model.Encode calls across build, flush,

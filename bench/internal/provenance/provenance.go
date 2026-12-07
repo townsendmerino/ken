@@ -187,8 +187,8 @@ type Model struct {
 // tree-sitter grammars behind the treesitter chunker + Arm B
 // enrichment, and the tokenizer the token-budget bench counts with.
 var trackedDeps = []string{
-	"github.com/townsendmerino/aikit",
-	"github.com/townsendmerino/aikit/chunk/treesitter",
+	"github.com/townsendmerino/aikit/v2",
+	"github.com/townsendmerino/aikit/chunk/treesitter/v2",
 	"github.com/odvcencio/gotreesitter",
 	"github.com/pkoukk/tiktoken-go",
 }

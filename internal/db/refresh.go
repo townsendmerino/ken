@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // Refresher orchestrates the three reindex paths Tier 2 supports

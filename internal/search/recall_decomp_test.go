@@ -52,9 +52,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/encoder"
-	"github.com/townsendmerino/aikit/fuse"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/encoder"
+	"github.com/townsendmerino/aikit/v2/fuse"
 )
 
 // Cutoffs for the pipeline-recall curve. 1..10 is the user-facing range;

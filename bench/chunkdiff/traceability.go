@@ -36,7 +36,7 @@ package chunkdiff
 import (
 	"sort"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 	"github.com/townsendmerino/ken/internal/structural"
 )
 

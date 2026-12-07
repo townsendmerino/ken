@@ -3,7 +3,7 @@ package search
 import (
 	"sort"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // Reranker scores stage-1 candidates against a query. Higher score =

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 func TestIndexText(t *testing.T) {

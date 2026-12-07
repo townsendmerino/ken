@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/encoder"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	"github.com/townsendmerino/aikit/v2/encoder"
 )
 
 // BenchmarkNeuralRerank exercises the full neural-rerank pipeline at

@@ -1,9 +1,9 @@
 package search
 
 import (
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/fuse"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	"github.com/townsendmerino/aikit/v2/fuse"
 )
 
 // Hybrid retrieval — ported from semble search.py:search_hybrid.

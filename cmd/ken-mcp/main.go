@@ -28,7 +28,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 	// Side-effect imports: register every chunker the stock binary
 	// offers. internal/search blank-imports "regex" (the default), so
 	// we only need the optional chunkers here. The treesitter import
@@ -38,8 +38,8 @@ import (
 	// — desired for the code-search use case but explicitly skipped
 	// by cmd/ken-mcp-docs. Per ADR-023 the bundle is monolithic at
 	// the embed layer so per-language gating doesn't shrink it.
-	_ "github.com/townsendmerino/aikit/chunk/markdown"
-	"github.com/townsendmerino/aikit/chunk/treesitter"
+	"github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	_ "github.com/townsendmerino/aikit/v2/chunk/markdown"
 
 	"github.com/townsendmerino/ken/cmd/ken-mcp/internal/server"
 )

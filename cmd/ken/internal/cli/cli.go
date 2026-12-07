@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/townsendmerino/aikit/encoder"
+	"github.com/townsendmerino/aikit/v2/encoder"
 
 	"github.com/townsendmerino/ken/engine"
 )

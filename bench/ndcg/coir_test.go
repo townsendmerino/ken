@@ -38,8 +38,8 @@ import (
 	// Side-effect import: register the treesitter chunker so this
 	// bench can exercise it. As of v0.6.0 internal/search no longer
 	// transitively pulls in optional chunkers.
-	_ "github.com/townsendmerino/aikit/chunk/treesitter"
-	"github.com/townsendmerino/aikit/encoder"
+	_ "github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	"github.com/townsendmerino/aikit/v2/encoder"
 	"github.com/townsendmerino/ken/bench/internal/benchenv"
 	"github.com/townsendmerino/ken/bench/internal/provenance"
 	"github.com/townsendmerino/ken/internal/search"

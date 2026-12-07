@@ -51,7 +51,7 @@ import (
 	// names (regex by default) for .md files, and Hit.HeadingPath/
 	// (*Workspace).Sections would have nothing markdown-shaped to agree
 	// with.
-	_ "github.com/townsendmerino/aikit/chunk/markdown"
+	_ "github.com/townsendmerino/aikit/v2/chunk/markdown"
 
 	"github.com/townsendmerino/ken/internal/repo"
 	"github.com/townsendmerino/ken/internal/search"
