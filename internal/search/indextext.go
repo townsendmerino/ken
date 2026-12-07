@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // dbChunkPrefix marks a chunk that came from live database introspection

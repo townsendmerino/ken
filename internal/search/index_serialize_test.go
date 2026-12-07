@@ -11,7 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 // tinyCorpus is the shared fixture: three files with distinctive

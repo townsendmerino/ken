@@ -3,7 +3,7 @@ package search
 import (
 	"testing"
 
-	_ "github.com/townsendmerino/aikit/chunk/markdown"
+	_ "github.com/townsendmerino/aikit/v2/chunk/markdown"
 )
 
 // chunkOneFile silently swaps in the "markdown" chunker for .md files

@@ -3,7 +3,7 @@ package mcp
 import (
 	"strings"
 
-	"github.com/townsendmerino/aikit/bm25"
+	"github.com/townsendmerino/aikit/v2/bm25"
 )
 
 // Per-result "why this matched" explanation for the search tool's opt-in

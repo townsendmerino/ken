@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // TestSetupTier2_RequiresDSN — Tier 2 is disabled when DSN is empty;

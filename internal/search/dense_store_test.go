@@ -13,9 +13,9 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 func genTestVecs(n, dim int, seed int64) [][]float32 {

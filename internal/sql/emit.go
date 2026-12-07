@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // maxViewBodyLines caps the rendered length of a CREATE VIEW body. Long

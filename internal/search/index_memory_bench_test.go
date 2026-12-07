@@ -16,9 +16,9 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/chunk"
 	"github.com/townsendmerino/ken/engine"
 	"github.com/townsendmerino/ken/internal/search"
 	"github.com/townsendmerino/ken/internal/structural"

@@ -40,10 +40,10 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/townsendmerino/aikit/chunk/markdown"
-	_ "github.com/townsendmerino/aikit/chunk/treesitter"
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/encoder"
+	_ "github.com/townsendmerino/aikit/v2/chunk/markdown"
+	_ "github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	"github.com/townsendmerino/aikit/v2/embed"
+	"github.com/townsendmerino/aikit/v2/encoder"
 	"github.com/townsendmerino/ken/internal/search"
 	"github.com/townsendmerino/ken/internal/structural"
 )

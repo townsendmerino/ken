@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // buildRerankCorpus builds a synthetic chunks slice with realistic shape:

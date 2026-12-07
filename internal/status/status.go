@@ -380,7 +380,7 @@ func discoverVersions() Versions {
 	}
 	for _, dep := range info.Deps {
 		switch dep.Path {
-		case "github.com/townsendmerino/aikit":
+		case "github.com/townsendmerino/aikit/v2":
 			v.AikitVersion = dep.Version
 		case "github.com/odvcencio/gotreesitter":
 			v.GotreesitterVersion = dep.Version

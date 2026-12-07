@@ -3,7 +3,7 @@ package search
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // TestWrapStatic covers the pre-built-index wrapper used by the ken-mcp

@@ -31,8 +31,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // oracleStopwords are tokens dropped before ranking. Python language

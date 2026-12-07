@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // Query-type boosts — ported verbatim from semble ranking/boosting.py and

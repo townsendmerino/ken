@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // makeTokChunks builds n chunks with distinct, tokenizer-exercising text

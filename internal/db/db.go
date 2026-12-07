@@ -43,7 +43,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // Options configures Tier-2 DB indexing. The zero value is a valid

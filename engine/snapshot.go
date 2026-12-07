@@ -14,7 +14,7 @@ package engine
 import (
 	"os"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/embed"
 	"github.com/townsendmerino/ken/internal/search"
 )
 

@@ -44,10 +44,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/chunk"
-	_ "github.com/townsendmerino/aikit/chunk/regex" // registers the default "regex" chunker
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex" // registers the default "regex" chunker
 
 	// NOTE: treesitter and markdown are NOT blank-imported here. Binaries
 	// that want them must blank-import them explicitly — e.g. cmd/ken-mcp
@@ -60,7 +60,7 @@ import (
 	// per-language gating doesn't shrink it. The chunker registry is
 	// the seam: side-effect imports happen at the binary's main
 	// package, not in this shared library layer.
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/embed"
 	"github.com/townsendmerino/ken/internal/repo"
 	"github.com/townsendmerino/ken/internal/sql"
 	"github.com/townsendmerino/ken/internal/structural"

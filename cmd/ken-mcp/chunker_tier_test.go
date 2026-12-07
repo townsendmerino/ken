@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/chunk/treesitter"
+	"github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // TestServer_TreesitterParseTimeoutBounded pins that ken-mcp registers its

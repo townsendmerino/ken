@@ -26,10 +26,10 @@ import (
 	// aggregate NDCG. internal/search no longer pulls optional
 	// chunkers transitively (ADR-023 binary-size seam), so a bench
 	// that wants them must ask.
-	_ "github.com/townsendmerino/aikit/chunk/regex"
-	"github.com/townsendmerino/aikit/chunk/treesitter"
+	"github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 	"github.com/townsendmerino/ken/bench/internal/benchenv"
 	"github.com/townsendmerino/ken/bench/internal/provenance"
 	"github.com/townsendmerino/ken/internal/repo"

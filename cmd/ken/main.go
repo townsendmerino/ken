@@ -21,9 +21,9 @@ import (
 	// chunkers are listed here so the binary always exposes them.
 	// treesitter is imported by name (not blank) so init() below can
 	// re-register it with a deterministic parse-timeout policy (#35).
-	"github.com/townsendmerino/aikit/chunk"
-	_ "github.com/townsendmerino/aikit/chunk/markdown"
-	"github.com/townsendmerino/aikit/chunk/treesitter"
+	"github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	_ "github.com/townsendmerino/aikit/v2/chunk/markdown"
 	"github.com/townsendmerino/ken/cmd/ken/internal/cli"
 	"github.com/townsendmerino/ken/cmd/ken/internal/measure"
 	"github.com/townsendmerino/ken/engine"

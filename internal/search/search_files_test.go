@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // TestBM25Ranks_MatchesCount checks the one-pass rank count against the
