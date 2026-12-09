@@ -14,7 +14,8 @@ agent at it, and use the tools. If you're building on top of ken
 ## 5-minute install
 
 Pick the agent you use. All five paths get you the same `ken`
-server with all nine tools registered.
+server with the nine 1.0-stable tools registered (plus the
+best-effort extras described below).
 
 ### Claude Code
 
@@ -89,11 +90,15 @@ ken download-model
 ```
 
 This puts it under `~/.ken/model/`. ken-mcp finds it from there
-by default; override with `KEN_MCP_MODEL_DIR=/path/to/model`.
+by default; override with `KEN_MCP_MODEL_DIR=/path/to/model`. The
+`ken` CLI looks for it at `--model`, then `$KEN_MODEL_DIR`, then
+`~/.ken/model`, then `./testdata/model`.
 
 If you want the optional neural reranker (better quality for
-ambiguous queries, ~547 MB): `ken download-model --rerank`,
-then enable with `KEN_MCP_RERANK=on`.
+ambiguous queries, ~547 MB): `ken download-model --rerank` (it lands
+in `~/.ken/rerank-model`), then enable with `KEN_MCP_RERANK=on` and
+point `KEN_MCP_RERANK_MODEL_DIR` at that directory: ken-mcp has no
+default for it and serves plain hybrid until it is set.
 
 ## First query
 
@@ -182,8 +187,10 @@ structured response instead of markdown (covered tool-by-tool in
 ### `search`
 Hybrid code search. **The main tool.**
 
-- Args: `query` (required), `repo`, `mode` (`bm25`/`semantic`/`hybrid`),
-  `top_k`, `languages`, `path_contains`, `exclude_path_contains`,
+- Args: `query` (or `queries`, a batch of up to 20 run in one call),
+  `repo`, `mode` (`bm25`/`semantic`/`hybrid`), `top_k`, `max_tokens`
+  (approximate response-size budget), `explain` (say why each result
+  matched), `languages`, `path_contains`, `exclude_path_contains`,
   `output`.
 - Returns: ranked snippets with file, line range, score, text.
 - Example: `search(query: "rate limit middleware",
@@ -193,7 +200,7 @@ Hybrid code search. **The main tool.**
 Semantic-similarity to a specific location. Use after a `search`
 result to find more code that looks like it.
 
-- Args: `file_path`, `line`, `repo`, `top_k`, `output`.
+- Args: `file_path`, `line`, `repo`, `top_k`, `max_tokens`, `output`.
 - Returns: ranked snippets similar to the chunk at the anchor
   location.
 
@@ -220,7 +227,9 @@ precision on the Stage 8 Gate 2 sample), each call with its line and
 the function or method it sits in.
 
 - Args: `symbol` (for Go, `"pkg.Func"` narrows to calls written
-  `pkg.Func(…)` plus bare calls inside package `pkg`), `repo`, `output`.
+  `pkg.Func(…)` plus bare calls inside package `pkg`), `repo`,
+  `path_contains`, `exclude_path_contains` (filter on the caller's
+  file path), `output`.
 - Returns: file paths (`files`) and per-file call sites (`sites`).
 
 All structural tools follow edits: the structural index is updated with
@@ -231,14 +240,16 @@ Files over `KEN_STRUCTURAL_MAX_FILE_BYTES` (1 MiB) aren't parsed.
 Structural outline of a file or directory: top-level functions,
 classes, methods, with parameters and line spans.
 
-- Args: `path` (file or directory), `repo`, `output`.
+- Args: `path` (file or directory), `repo`, `offset`/`limit` (directories
+  only: page through the files; at most 500 per call), `output`.
 - Returns: structured outline; for directories, one section per
   indexed file.
 
 ### `symbols`
 List every top-level symbol (function or class) in the repo.
 
-- Args: `path` (optional prefix filter), `repo`, `output`.
+- Args: `path` (optional prefix filter), `repo`, `offset`/`limit` (page
+  through the list; at most 2000 per call), `output`.
 - Returns: flat list of names.
 
 ### `status`
@@ -407,7 +418,7 @@ It never blocks an edit. `ken hook stop` re-checks the files it kept reports for
   It will also refuse some renames an editor makes: `main` in package main and `init` (the result compiles and is a different program); a field of a struct that the code converts to or from another struct with the same fields (the conversion would stop compiling: rename both, or neither); a method of a type whose own method hides an embedded type's method of the same name (the embedded one would take its place wherever an interface asks for that name).
 
   **Cost.** On a host that already holds the programs (`ken-mcp` after any typed query), a plan is read off them and checked by type-checking again only what the patch touches: on the 3,000-file repository above, 0.6 s for a type used in 980 files, 0.3 s for a function, about 1.6 s for a field or a method (those are checked with every function body of every package they reach, one configuration at a time, holding about 0.7 GB more while they run), and a method's first rename takes about 2 s longer while ken works out which methods interfaces tie together. From the command line each configuration is loaded first: 4 to 5 s for the three, 7 to 8 s for a method.
-- **Stability**: these four tools are new and best-effort; they are not part of the 1.0-stable nine.
+- **Stability**: the `go_*`, `ts_*`, `py_*`, `tests_for` and `text_refs` tools (and `reindex_db`) are best-effort; they are not part of the 1.0-stable nine.
 - **`wrap`**: `"wrap": ["cmd", "arg", "--"]` in the file prefixes every `go` (and, under the `lsp` and `cli` engines, gopls) run, and ken holds the same lock while it type-checks in its own process, for a repository that serializes heavy work behind a lock. `ken-mcp` honors `wrap` for its default repo, or when `KEN_MCP_ALLOWED_REPO_ROOTS` confines it.
 
 ## Configuration
@@ -418,13 +429,18 @@ The env vars you'll actually touch:
 |---|---|---|
 | `KEN_MCP_DEFAULT_REPO` | empty | Pre-indexed source. Tools work without `repo` arg when set. |
 | `KEN_MCP_MODE` | `hybrid` | Retrieval mode: `bm25`/`semantic`/`hybrid`. Serves `bm25` while the model is missing — fetched on first run by default (`KEN_MCP_AUTO_FETCH`). |
-| `KEN_MCP_MODEL_DIR` | `~/.ken/model` | Model2Vec snapshot dir. Empty ⇒ bm25-only. |
+| `KEN_MCP_MODEL_DIR` | `~/.ken/model` | Model2Vec snapshot dir. Unset ⇒ `~/.ken/model`. With no model there, ken-mcp serves bm25 (and auto-fetches one unless `KEN_MCP_AUTO_FETCH=0`). |
 | `KEN_MCP_CHUNKER` | `regex` | Chunker: `regex`/`treesitter`/`line`/`markdown`. |
 | `KEN_MCP_CACHE_SIZE` | `16` | Repo LRU bound. `0` keeps a single repo's index (a request for another repo rebuilds). |
 | `KEN_MCP_LOG_LEVEL` | `warn` | `debug`/`info`/`warn`/`error`. Logs go to stderr. |
 | `KEN_ENRICH` | (enabled) | Arm B structural enrichment. Set to `off` to build indexes without it (every build path; a pre-built index keeps what it was built with, and `status` shows which). |
 | `KEN_ANN` | (exact `flat`) | Dense vector store: `flat-i8` (about 80% less dense-store memory; use at large-repository scale) or `flat-binary-i8` (fastest at repo scale). The measured cost of either is about 0.001 NDCG@10 on the semble benchmark in hybrid mode (not distinguishable from zero), with recall@10 unchanged. `status` shows the store the loaded index is serving. |
-| `KEN_MCP_RERANK` | `off` | Opt into the neural reranker (better quality, +~30 ms per query when warm). |
+| `KEN_MCP_RERANK` | `off` | Opt into the neural reranker (better quality, +~30 ms per query when warm). Also needs `KEN_MCP_RERANK_MODEL_DIR`; see [DEVELOPERS.md → Tuning rerank](DEVELOPERS.md#tuning-rerank). |
+| `KEN_MODEL_DIR` | (unset) | `ken` CLI only (not ken-mcp): Model2Vec snapshot dir used when `--model` is not given, ahead of `~/.ken/model` and `./testdata/model`. |
+| `KEN_RERANK_MODEL_DIR` | (unset) | `ken` CLI only: CodeRankEmbed dir used when `--rerank-model` is not given, ahead of `~/.ken/rerank-model`. |
+| `KEN_RERANK_CACHE` | `~/.ken/rerank-cache-<quant>.bin` | `ken` CLI only: where the rerank cache is persisted. Set it to an empty string to disable persistence. |
+| `KEN_USAGE_STATS_PATH` | `~/.ken/savings.jsonl` | Where the token-savings log is written and read, by `ken`, `ken-mcp` and `ken savings`. |
+| `KEN_NO_USAGE_STATS` | (unset) | `1` turns the token-savings log off. |
 
 Most users set `KEN_MCP_DEFAULT_REPO` to their main project and
 leave everything else alone. The neural reranker is worth turning

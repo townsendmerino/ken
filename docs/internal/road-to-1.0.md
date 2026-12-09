@@ -33,8 +33,8 @@ a specific new bench gap.
 
 | What | Verdict | Memo |
 |---|---|---|
-| HyDE on rerank-on path | Killed (M0a) | [outputs/m0-hyde-results.md](../../outputs/m0-hyde-results.md) |
-| Index-time enrichment with `callers` / `imports` / `signature` / `siblings` | Killed (M0e Track 1 floods) | outputs/m0e-results.md |
+| HyDE on rerank-on path | Killed (M0a) | `outputs/m0-hyde-results.md` (memo not retained in the repo) |
+| Index-time enrichment with `callers` / `imports` / `signature` / `siblings` | Killed (M0e Track 1 floods) | [results/m0e-results.md](results/m0e-results.md) |
 | Query-time graph expansion (additive boost) | Killed | [results/stage8-qgraph-expansion-results.md](results/stage8-qgraph-expansion-results.md) |
 | ColBERT MaxSim cheap-reuse on CodeRankEmbed token vectors | Parked (slim N=25, both prefix-on and prefix-off) | [results/stage8-maxsim-probe-parked.md](results/stage8-maxsim-probe-parked.md). Companion analysis at [colbert-late-interaction-for-ken.md](colbert-late-interaction-for-ken.md). |
 | Generative LLM lever (Stage 6) | **Newly unblocked** by aikit v0.2.0 shipping a pure-Go decoder + tokenizer + GGUF. Was previously gated on Option C feasibility. Three concrete paths analysed in [stage6-paths-with-aikit-decoder.md](stage6-paths-with-aikit-decoder.md) — Path A (HyDE expansion) is the cheap probe; uses existing Stage 7a bench harness. No commitment yet; recommendation is to run the cheap probe first. |

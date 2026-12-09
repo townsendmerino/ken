@@ -94,7 +94,7 @@ What v0.3.0 did NOT change:
   the doc-level recommendation remains "only build production wiring
   if the bench moves," exactly as written below.
 - The HyDE-on-rerank-on **kill verdict** from M0a
-  ([outputs/m0-hyde-results.md](../../outputs/m0-hyde-results.md))
+  (`outputs/m0-hyde-results.md`, a memo not retained in the repo)
   predates the v0.3.0 model menu. A code-trained generator could in
   principle re-open that probe; that's a *separate* probe with a
   *separate* trigger, not a 1.0 item.

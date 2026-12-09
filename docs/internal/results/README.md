@@ -31,6 +31,16 @@ cite as evidence. Moved here — tracked **deliberately** — from the gitignore
   a calibration constant for the token-budget estimate, swept from 1.05 to
   1.20 against four tokenizers. Tested, not shipped.
 
+- **`gotyped-resident-2026-11-13.md`**, **`gotyped-inprocess-2026-11-13.md`**,
+  **`gotyped-rename-2026-11-13.md`** — the Go typed tier's measurements on a large
+  Go repository: latency and memory by candidate (ADR-060), in-process `go/types`
+  against gopls (ADR-061), and rename plans checked by making them (ADR-062).
+- **`typescript-lsp-phase0-2026-11.md`**, **`python-lsp-phase0-2026-11.md`** —
+  the Phase 0 measurements of language servers for the TypeScript and Python edit
+  checks (ADR-064, ADR-065).
+- **`embedder-comparison-2026-11.md`** — `potion-retrieval-32M` against the
+  shipped `potion-code-16M`.
+
 These are **archival** — they record what was measured at the time and are not
 updated. `outputs/` itself stays gitignored for live scratch work; only these
 load-bearing memos are promoted into version control.

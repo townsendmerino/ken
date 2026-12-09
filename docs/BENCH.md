@@ -254,7 +254,7 @@ KEN_CHUNKER_TREESITTER=1 KEN_COIR_QUERY_LIMIT=1000 go test -tags=bench ./bench/n
 
 ## Optional second-stage neural rerank (M4 / `hybrid-rerank` mode)
 
-ken can layer a [CodeRankEmbed](https://huggingface.co/nomic-ai/CodeRankEmbed) neural reranker on top of the hybrid stage-1 ranker. Pure-Go forward pass (137M params, ~547 MB resident, no cgo), per-call latency multi-second so the mode is opt-in (`--mode=hybrid-rerank` on the CLI, `KEN_MCP_RERANK=on` for the MCP server). See [`outputs/ken-rerank-plan.md`](../outputs/ken-rerank-plan.md) for the design and [M0](../outputs/m0-results.md)–[M5](../outputs/m5-results.md) results memos for the ceiling-validation + implementation chain.
+ken can layer a [CodeRankEmbed](https://huggingface.co/nomic-ai/CodeRankEmbed) neural reranker on top of the hybrid stage-1 ranker. Pure-Go forward pass (137M params, ~547 MB resident, no cgo), per-call latency multi-second so the mode is opt-in (`--mode=hybrid-rerank` on the CLI, `KEN_MCP_RERANK=on` for the MCP server). See [`ken-rerank-plan.md`](internal/results/ken-rerank-plan.md) for the design. The M0–M5 results memos (ceiling validation and implementation chain) were not retained in the repo (`internal/results/README.md`): their load-bearing numbers live inline in this section and in code comments, and only the M0e structural-enrichment memo, [`m0e-results.md`](internal/results/m0e-results.md), was promoted.
 
 ### Reference NDCG@10 lift from M0 (Python sentence-transformers, full corpus)
 
@@ -265,7 +265,7 @@ The M0 ceiling experiment ran the REAL `nomic-ai/CodeRankEmbed` over ken's actua
 | CoIR-CSN-Python | 1000 | 0.7839 | **0.9492** | **+0.165** | β=1.0, rerankN=100 |
 | semble bench | 1251 | 0.8436 | **0.8524** | **+0.009** | β=0.25 (M5 default), rerankN=100 |
 
-Why two different β recommendations: CoIR's gold targets are single-chunk docstrings (chunk-level rerank wins outright with β=1), while semble's gold targets are often file-level (a chunk-level reranker discards ken's file-coherence boost, so pure replacement regresses NDCG by 10 points; a light blend recovers a small lift). See [M0 results](../outputs/m0-results.md) §2.
+Why two different β recommendations: CoIR's gold targets are single-chunk docstrings (chunk-level rerank wins outright with β=1), while semble's gold targets are often file-level (a chunk-level reranker discards ken's file-coherence boost, so pure replacement regresses NDCG by 10 points; a light blend recovers a small lift). (Source: the M0 results memo, not retained in the repo.)
 
 ### Production-pipeline verification (M6, in-tree run)
 
@@ -290,7 +290,7 @@ Lift +0.0695 over hybrid on the 15-query slice. Absolute numbers don't match M0'
 | **hybrid-rerank β=1.0** | **0.6434** | **0.5132** | **0.6172** | **1.0000** |
 | **Δ** | **-0.265** | **-0.487** | **-0.216** | **0.000** |
 
-This is the exact M0 cobra-β=1 pattern: pure replacement destroys file-level architecture and hurts semantic, but is neutral on symbol — chunk-level rerank loses ken's file-coherence boost. This is the M0 finding that motivated the β=0.25 production default (see [outputs/m4-results.md](../outputs/m4-results.md) for the plan §9.3 amendment rationale). The big-negative Δ at β=1 is **unmistakable evidence** the rerank is firing through the production pipeline — no other code path produces this NDCG signature.
+This is the exact M0 cobra-β=1 pattern: pure replacement destroys file-level architecture and hurts semantic, but is neutral on symbol — chunk-level rerank loses ken's file-coherence boost. This is the M0 finding that motivated the β=0.25 production default (plan §9.3 is in [`ken-rerank-plan.md`](internal/results/ken-rerank-plan.md); the M4 results memo that recorded the amendment was not retained). The big-negative Δ at β=1 is **unmistakable evidence** the rerank is firing through the production pipeline — no other code path produces this NDCG signature.
 
 ### Reproduce
 
@@ -314,7 +314,7 @@ python bench/semble/run_ken.py --mode hybrid-rerank \
 
 ### Latency caveat
 
-CodeRankEmbed in pure Go costs **~30 s/query** on cobra (NL queries, rerankN=50, M-series Mac) and **~70 s/query** on CoIR (full Python function-source queries up to 512 tokens). M3 (matmul backend) + M4 (parallel `EncodeBatch`) reduced this by ~40× over the M2 naive baseline; M7 (batched single-GEMM-per-layer) + M8 (int8 quant) remain available levers if a future use case needs sub-5s rerank-N=50. See [outputs/m3-results.md](../outputs/m3-results.md) for the M3 verdict ("opt-in / batch tolerable; not yet interactive without M7/M8").
+CodeRankEmbed in pure Go costs **~30 s/query** on cobra (NL queries, rerankN=50, M-series Mac) and **~70 s/query** on CoIR (full Python function-source queries up to 512 tokens). M3 (matmul backend) + M4 (parallel `EncodeBatch`) reduced this by ~40× over the M2 naive baseline; M7 (batched single-GEMM-per-layer) + M8 (int8 quant) were the further levers named then; int8 has since shipped and is now the default (`--rerank-quant` / `KEN_MCP_RERANK_QUANT`, aikit v1.5.0, with 50-doc cold rerank near 7 s on arm64, see [PERF-expectations.md](PERF-expectations.md)); the ~30 s and ~70 s figures above are the pre-int8 measurements. The M3 results memo was not retained in the repo; its verdict was ("opt-in / batch tolerable; not yet interactive without M7/M8").
 
 ## Structural enrichment (Arm B) — default-on, ADR-035
 

@@ -1,6 +1,6 @@
 # Measuring ken's performance numbers
 
-ken's quality story is settled — NDCG@10 lands within the documented ±0.005 of semble (see [`docs/BENCH.md`](../BENCH.md)). The perf story isn't yet: we have no published numbers, no measurement harness in-tree, and no documented methodology. This file is the calibration anchor for that work. It lands **before any number is collected**, so the methodology can't be retrofitted to flatter a conclusion.
+ken's quality story is settled — NDCG@10 lands within the documented ±0.005 of semble (see [`docs/BENCH.md`](../BENCH.md)). The perf story is measured the same way: the harness is in-tree (`ken perf`, the `Benchmark*` tests, `scripts/perf_collect.sh`) and the published numbers are in [`docs/PERF-expectations.md`](../PERF-expectations.md). This file is the methodology those numbers follow. It was written **before any number was collected**, so the methodology couldn't be retrofitted to flatter a conclusion.
 
 The discipline mirrors `docs/BENCH.md`'s shape: every claim ships with a reproducible command, a pinned workload, a machine spec, and a `benchstat`-style median-of-N run. "No metric drift" extends from quality to perf.
 
@@ -154,7 +154,7 @@ See [ADR-031](DECISIONS.md#adr-031-mysql-introspection-sample-loop-parallelism-p
 Landed:
 
 - `internal/perf/` — measurement helpers: `LatencyStats` (p50/p95/p99/min/max/mean over `[]time.Duration`), `AllocSnapshot` (runtime.MemStats delta), `HeapSnapshot` (Go-runtime view of HeapInuse/HeapSys/Sys; OS-level peak RSS still needs `/usr/bin/time -v`).
-- `cmd/ken/perf.go` — the `ken perf` subcommand dispatch + `perf index` / `perf search` / `perf watch` implementations. Each emits one JSON record per invocation; `index` + `search` also accept `--cpuprofile FILE` / `--memprofile FILE`. Sibling to `ken bench` (NDCG/quality harness); the two share no state.
+- `cmd/ken/internal/measure/perf.go` — the `ken perf` subcommand dispatch + `perf index` / `perf search` / `perf watch` implementations. Each emits one JSON record per invocation; `index` + `search` also accept `--cpuprofile FILE` / `--memprofile FILE`. Sibling to `ken bench` (NDCG/quality harness); the two share no state.
   - `perf index` — measures cold-index wall time + alloc delta + heap.
   - `perf search` — `--queries FILE` (same `'#' comments + blank lines skipped` format as `ken bench` stdin) + `--n N` (sample size; cycles through the file's queries until N samples collected); emits LatencyStats + alloc-per-query.
   - `perf watch` — `--edits N` (default 10); copies the corpus to a temp dir, opens a WatchedIndex with `SetOnFlush` as the rebuild-completed hook, mutates a target file N times, measures end-to-end edit → flush latency. The v0.3 debouncer (default 2s, ADR-012) dominates and that's the right thing to measure — users see this latency.

@@ -1,5 +1,7 @@
 # ken — working context (as of 2026-05-31)
 
+> **Historical (2026-05-31).** Package paths below (`internal/coderank`, `internal/bm25`, `internal/embed`, …) moved to the `aikit` module under ADR-034; for the current layout read [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
 Durable orientation notes so a future session can pick up cold. ken is a pure-Go,
 no-cgo port of MinishLab/semble — a hybrid code-search tool. Repo:
 github.com/townsendmerino/ken. Editing rule: **Claude Code is the sole editor of

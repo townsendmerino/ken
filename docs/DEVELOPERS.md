@@ -43,8 +43,8 @@ import (
 
     "github.com/townsendmerino/ken/mcp"
 
-    _ "github.com/townsendmerino/aikit/chunk/markdown" // register markdown
-    _ "github.com/townsendmerino/aikit/chunk/regex"    // register regex
+    _ "github.com/townsendmerino/aikit/v2/chunk/markdown" // register markdown
+    _ "github.com/townsendmerino/aikit/v2/chunk/regex"    // register regex
 )
 
 //go:embed all:docs
@@ -146,14 +146,16 @@ authors never need to import `internal/search`.
 **`github.com/townsendmerino/ken/mcp`** — Hard, 1.0-committed:
 
 - `Run(ctx, fsys, Options) error` — the embedded-corpus server entry.
-- `Options{Corpus, ModelFS, ModelDir, Mode, ChunkerName,
-  CacheSize, LogLevel, LogWriter, DB}` — the configuration
-  struct.
+- `Options{Mode, ChunkerName, ModelDir, ModelFS, LogLevel, LogWriter,
+  DB, PrebuiltIndex}` — the configuration struct (the corpus is
+  `Run`'s `fsys` argument).
 - `NewServer(Config) *sdk.Server` — the on-demand server entry
   (cmd/ken-mcp uses this).
 - `Config{Cache, DefaultRepo, Mode, Chunker, Instructions,
-  ServerName, ServerVersion, DB, TelemetryLog,
-  TelemetryInResponse, UsageRecorder}` — server configuration.
+  ServerName, ServerVersion, GoTyped, DB, TelemetryLog,
+  TelemetryInResponse, UsageRecorder, EmbedModelDir, RerankModelDir,
+  Logf}` — server configuration. `GoTyped`, `EmbedModelDir`,
+  `RerankModelDir` and `Logf` were added after 1.0 (best-effort).
 - `Mode`, `ModeBM25`, `ModeSemantic`, `ModeHybrid`,
   `ModeHybridRerank` — search-pipeline mode + enum values
   (1.0-stable type aliases in [`api_aliases.go`](../mcp/api_aliases.go)
@@ -207,9 +209,12 @@ stable, semantics may evolve between minors):
 
 **`github.com/townsendmerino/ken/mcp/db`** — Hard, 1.0-committed:
 
-- `Setup(ctx, Config) (DBIntegration, func(), error)` — wire a
-  DB introspection layer for the `reindex_db` tool.
-- `Config{DSN, Engine, Schemas, ExcludeSchemas, Listen, …}` —
+- `Setup(ctx, Config) (*Refresher, error)` — wire a DB
+  introspection layer for the `reindex_db` tool; `*Refresher`
+  satisfies `mcp.DBIntegration`, and `Setup` returns nil for an
+  empty DSN.
+- `Config{DSN, SampleRows, ReindexInterval, StartupTimeout,
+  EnableListen, IncludeSchemas, ExcludeSchemas, LogWriter}` —
   DB integration options.
 
 **`github.com/townsendmerino/ken/engine`** (ADR-046, since v1.9.0) — Hard,
@@ -363,9 +368,9 @@ external code — they may break without ADR.
 
 ken consumes aikit (
 [github.com/townsendmerino/aikit](https://github.com/townsendmerino/aikit))
-as a separate module — `require github.com/townsendmerino/aikit
-v1.5.0` + `aikit/chunk/treesitter v1.0.0` in [go.mod](../go.mod).
-**aikit is at 1.0**, so its hard-tier algorithm packages (`topk`,
+as a separate module — `require github.com/townsendmerino/aikit/v2`
++ `aikit/chunk/treesitter/v2` in [go.mod](../go.mod) (both at v2.0.0 as
+of this writing; the import paths carry the `/v2`). **aikit is past 1.0**, so its hard-tier algorithm packages (`topk`,
 `ann`, `bm25`, `embed`, `encoder`, `fuse`, `chunk` + subpackages) are
 1.0-committed — ken 1.0's own stability promise composes cleanly on top
 of them. ken's CHANGELOG records every aikit bump; the v0.4.1 → v1.0.0
@@ -440,7 +445,7 @@ exit paths.
   canonical C tree-sitter and its cgo bindings. `odvcencio/gotreesitter`
   is the viable pure-Go GLR tree-sitter with the grammar coverage ken's
   thirteen languages need. It's a **third-party** dependency: ken
-  consumes its published tags directly (currently `v0.20.2`) — there is
+  consumes its published tags directly (currently `v0.58.0`) — there is
   **no `replace` directive and no source fork** in this repo, so there's
   no parallel codebase for ken to maintain.
 - **The namespace itself carries no supply-chain weight.** A personal
@@ -537,50 +542,53 @@ or removing one is a breaking change requiring an ADR.
 ## Custom chunkers
 
 A **chunker** turns a file's bytes into a slice of `chunk.Chunk`
-records. ken ships three: `regex` (default), `treesitter` (opt-in
-per ADR-010/011), `line` (universal fallback).
+records. ken ships four: `regex` (default), `treesitter` (opt-in
+per ADR-010/011), `line` (universal fallback) and `markdown`
+(documentation-aware, for docs corpora).
 
 ### The Chunker interface (ADR-032, 1.0-stable)
 
 ```go
-// aikit/chunk/chunker.go
+// aikit/v2/chunk/registry.go
 type Chunker interface {
-    Chunk(path string, data []byte) ([]Chunk, error)
+    Chunk(source []byte, language string, chunkSize int) ([]Chunk, error)
+    SupportedLanguages() []string // empty = all languages
     Name() string
-    Languages() []Language
 }
 
+// aikit/v2/chunk/chunk.go (abridged)
 type Chunk struct {
-    File      string
+    File      string // path relative to the index root; the caller sets it
     StartLine int    // 1-indexed inclusive
     EndLine   int    // 1-indexed inclusive
     Text      string // exact source slice for [StartLine, EndLine]
+    // … plus an internal Tombstoned marker used by incremental indexing
 }
 ```
 
-The **byte-fidelity invariant** is part of the interface
-contract: concatenating every chunk's `Text` reproduces the
-source. ken's Arm B enrichment (ADR-035) intentionally violates
+The **byte-fidelity invariant** holds for the structural chunkers
+(`regex`, `treesitter`): concatenating every chunk's `Text`
+reproduces the source. The `line` chunker is the documented exception:
+it emits overlapping line windows, so its concatenation is a superset
+of the source. ken's Arm B enrichment (ADR-035) intentionally violates
 this at the indexer layer — the chunker itself still satisfies it
 on raw source.
 
 ### Registering a new chunker
 
 Chunkers self-register via blank-import. The pattern (from
-`aikit/chunk/regex/init.go`):
+`aikit/v2/chunk/regex/chunker.go`):
 
 ```go
-func init() {
-    chunk.Register(&Chunker{ /* … */ })
-}
+func init() { chunk.Register("regex", New()) }
 ```
 
 To use a custom chunker:
 
 ```go
 import (
-    "github.com/townsendmerino/aikit/chunk"
-    _ "your/module/chunker/foo" // registers "foo"
+    "github.com/townsendmerino/aikit/v2/chunk"
+    _ "your/module/chunker/foo" // registers "foo" via chunk.Register("foo", …)
 )
 
 // In mcp.Run:
@@ -590,9 +598,8 @@ mcp.Options{
 }
 ```
 
-The Languages() method advertises which extensions the chunker
-prefers. Ken's mode auto-selects per-file when ChunkerName is
-unset, but explicit ChunkerName overrides per-corpus.
+SupportedLanguages() advertises which languages the chunker handles;
+an empty slice means all of them.
 
 ## Tuning rerank
 
@@ -614,13 +621,14 @@ public bench: +0.165 NDCG@10 on CoIR-CSN-Python.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `KEN_MCP_RERANK_MODEL_DIR` | `~/.ken/rerank-model` | CodeRankEmbed snapshot. `ken download-model --rerank` fetches it. |
+| `KEN_MCP_RERANK_MODEL_DIR` | (none) | CodeRankEmbed snapshot. ken-mcp has no default: with `KEN_MCP_RERANK=on` and this unset it logs a warning and serves plain hybrid. `ken download-model --rerank` fetches one to `~/.ken/rerank-model`. (The `ken` CLI differs: `--rerank-model`, then `$KEN_RERANK_MODEL_DIR`, then `~/.ken/rerank-model`.) |
 | `KEN_MCP_RERANK_TOP_N` | `50` | How many hybrid candidates to rerank. Higher = better quality but slower. 50 is the M0-validated sweet spot. |
 | `KEN_MCP_RERANK_BETA` | `0.25` | Blend weight. `0` = pure hybrid (no rerank effect); `1` = pure neural (regresses on semble's bench). `0.25` is the M0-validated default. |
 | `KEN_MCP_RERANK_QUANT` | `int8` | As of aikit v1.5.0 `int8` reaches `f32` latency parity (matmulBTQ8 dequant-then-SIMD fix) at ~140 MB resident vs ~547 MB and ~21× less runtime scratch, cosine 0.997 vs f32 — so it's the default. Pass `f32` for the full-precision path. |
 | `KEN_MCP_RERANK_ADAPTIVE` | empty | `THRESHOLD:MINN` (e.g. `0.30:10`). When stage-1 is confident, rerank only the top MINN. 2-5× win on the typical workload. |
 | `KEN_MCP_RERANK_CACHE_SIZE` | `32768` | LRU bound for the per-process rerank cache (doc-embedding entries). |
-| `KEN_MCP_RERANK_CACHE` | `~/.ken/rerank-cache-<quant>.bin` | Persistent cache path. Empty string disables persistence. |
+| `KEN_MCP_RERANK_CACHE` | `~/.ken/rerank-cache-<quant>.bin` | Persistent cache path. Empty string disables persistence. The `ken` CLI reads `KEN_RERANK_CACHE` for the same purpose. |
+| `KEN_MCP_RERANK_TELEMETRY` | `off` | Append the per-query rerank telemetry line to the `search` result text (see Performance expectations). |
 
 ### M9 persistent cache
 
@@ -634,7 +642,7 @@ next compatible run saves over it.
 
 ### Lazy load (M2)
 
-As of [ADR-036](internal/DECISIONS.md#adr-036), the rerank model loads on
+As of [ADR-036](internal/DECISIONS.md#adr-036-close-the-startup--query-latency-perf-campaign), the rerank model loads on
 the **first hybrid+rerank query**, not at startup. ken-mcp
 startup with `KEN_MCP_RERANK=on` is now indistinguishable from
 unset (~30 ms median). The 491 ms encoder.Load wall moves to the
@@ -715,10 +723,11 @@ for methodology).
 
 ### Pull requests
 
-The repo's CI is `golangci-lint v2.11.4` + `go vet` +
-`gofmt -l cmd internal mcp bench` (must print nothing) + the full
-test suite. Local pre-flight: `go test ./... && go vet ./... &&
-golangci-lint run ./...` — all three should be clean before pushing.
+The repo's CI is the Makefile's pinned `golangci-lint` (see
+`GOLANGCI_VERSION`) + `go vet` + `make gofmt-check` (gofmt over the
+Makefile's `GOFMT_DIRS`; must print nothing) + the full test suite.
+Local pre-flight: `GOWORK=off make check` runs all of it as CI does;
+it should be clean before pushing.
 
 ### Adding a chunker, extractor, or MCP tool
 

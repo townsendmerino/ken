@@ -2,7 +2,7 @@
 
 **Current-state map of the system.** This doc answers "what is ken *now* and where does each concern live." For *why* it's built this way, see [docs/DESIGN.md](docs/DESIGN.md) (algorithm spec, precision contracts, written stage-by-stage during the port) and [docs/internal/DECISIONS.md](docs/internal/DECISIONS.md) (ADRs). When this doc and DESIGN.md §1 disagree about layout, this doc wins — DESIGN.md predates the aikit extraction (ADR-034).
 
-Last verified against the code: 2026-11-10 (main after v1.13.0). The package map below is drawn from `go list`; [`internal/buildchecks/importrules_test.go`](internal/buildchecks/importrules_test.go) holds the same graph as a table and fails when the code and the table differ, so update both together.
+Last verified against the code: 2026-12-09 (main after v1.20.1). The package map below is drawn from `go list`; [`internal/buildchecks/importrules_test.go`](internal/buildchecks/importrules_test.go) holds the same graph as a table and fails when the code and the table differ, so update both together.
 
 ## Bird's eye
 
@@ -40,14 +40,18 @@ graph LR
         envcfg["envcfg — every KEN_* env read + parsing"]
         mcplog["mcplog — stderr logger"]
         gotypes["gotypes — Go typed tier<br/>(go/types in process; ADR-059–062)"]
+        tstypes["tstypes · pytypes — TypeScript and<br/>Python typed tiers (ADR-064–066)"]
+        lsppkg["lsp — language-server client<br/>lspcheck — the shared edit check"]
+        hooksock["hooksock — hook socket (ADR-067)"]
         small["leaves: binfmt · bytesize · usage ·<br/>modelfetch · embedcache · perf"]
     end
-    ken --> engine & status & envcfg
+    ken --> engine & status & envcfg & hooksock
     ken -. "bench / perf only<br/>(cmd/ken/internal/measure)" .-> search
     kenmcp --> engine & mcppkg & mcpdb & envcfg
     embedded --> mcppkg
-    engine --> search & structural & repo & gotypes
-    mcppkg --> engine & status & mcplog & envcfg
+    engine --> search & structural & repo & gotypes & tstypes
+    gotypes & tstypes --> lsppkg
+    mcppkg --> engine & status & mcplog & envcfg & hooksock
     mcpdb --> mcppkg & dbpkg
     envcfg --> mcplog & repo
     search --> structural & repo & sqlpkg
@@ -79,7 +83,7 @@ The concurrency model is **immutable snapshots behind atomic pointers** — no R
 ```mermaid
 flowchart TD
     agent["MCP client (agent)"] <-->|"JSON-RPC over stdio<br/>(stdout is sacred)"| sdk["go-sdk server loop"]
-    sdk --> handlers["tool handlers<br/>search · find_related · 7 structural · status · reindex_db* · 3 go_*†"]
+    sdk --> handlers["tool handlers<br/>search · find_related · structural · status · reindex_db* · typed-tier tools (go_*†, ts_*, py_*)"]
     handlers --> cache["mcp.Cache (repo → WatchedIndex)<br/>LRU eviction · singleflight build dedup"]
     cache -->|local path| wi["WatchedIndex"]
     cache -->|https URL| clone["shallow clone via go-git<br/>SSRF guard (clone.go)"] --> wi
@@ -132,7 +136,7 @@ Every constant and the pipeline order are pinned to semble's Python — see DESI
 
 1. **stdout/stderr contract** — stdout is the JSON-RPC channel; any stray write corrupts the stream. All logging goes to stderr. Enforced by `TestBinary_StdoutIsCleanJSONRPC` ([`cmd/ken-mcp/main_test.go`](cmd/ken-mcp/main_test.go)). Audit every new dependency for default stdout writers.
 2. **Snapshot immutability** — an `*Index` is never mutated after construction. New state = new Index + atomic swap. If you're reaching for a mutex on a query path, you're fighting the design.
-3. **Verbatim-port precision contract** — rerank/fusion constants come from semble's source and are never tuned. Changes are validated by parity (golden fixtures, the 11,447-input tokenizer harness under `-tags=parity`), not by "looks better."
+3. **Verbatim-port precision contract** — the shipped rerank/fusion constants come from semble's source. A divergence is allowed only under ADR-050: one measured change per ADR, a pre-registered gate plus NDCG@10 on semble's 63-repo set, DESIGN.md §7 updated, and Francis's yes; the semble reference run stays at semble's values. Port fidelity is validated by parity (golden fixtures, the 11,447-input tokenizer harness under `-tags=parity`), not by "looks better."
 4. **Float64 accumulation + `mapping[]` indirection** in embedding inference (DESIGN.md §4) — float32 accumulation silently breaks cosine parity on long inputs; zero-norm inputs yield zero vectors, never NaN.
 5. **Byte fidelity** — concatenating `Chunk.Text` for a file reproduces the source bytes, across all chunkers.
 6. **`mcp` stays DB-free** — no pgx/sqlite/mysql in `mcp`'s import graph ([`binary_contract_test.go`](mcp/binary_contract_test.go)); DB support enters only via `mcp/db`.
