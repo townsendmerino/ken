@@ -23,6 +23,20 @@ pre-built binaries.
   characters the model's vocabulary lacks (emoji, for one) gets a different vector. Snapshots and the embed cache from
   an earlier build are rebuilt on first use. A prebuilt index keeps its old vectors until you run `build-index` again.
 
+- **gotreesitter 0.59.0** (1.20.1 shipped 0.57.0). Upstream now parses every grammar with its C-faithful core, so
+  some syntax trees differ, and with them the label line ken puts on a chunk (`# ken: func: … | calls: …`). Against
+  0.58.0, labels change in 8 of the 63 benchmark repositories (C++, Swift, Scala and one Go repository); the other 55
+  index byte for byte the same. Ranking does not move: hybrid NDCG@10 over the 1,251 benchmark queries is 0.8440 with
+  0.57.0, 0.8436 with 0.58.0 and 0.8437 with 0.59.0, and 5 queries change score between 0.57.0 and 0.59.0 (parse
+  budget off; scored by a script that mirrors `bench/semble/run_ken.py`'s metric over the same queries, not by
+  `run_ken.py` itself). Parsing is faster, Swift most of all: a BM25 index of each of the 63 repositories took 23–30 s
+  in total with 0.58.0 and 6.5 s with 0.59.0 on an M1 Pro (alamofire 7.7–10 s → 0.3 s, vapor 6.2–6.7 s → 0.3 s). The
+  `ken` and `ken-mcp` binaries are about 1.6 MB larger.
+
+- **go-git 5.19.4, MCP go-sdk 1.9.1 and modernc.org/sqlite 1.64.0** (1.20.1 shipped go-sdk 1.8.0 and sqlite 1.62.0).
+  go-git brings `golang.org/x/crypto` 0.59.0 and `golang.org/x/net` 0.62.0 with it. `THIRD_PARTY_LICENSES.md` is
+  regenerated; it still listed aikit v1.86.0.
+
 - **Docs audit.** README, ARCHITECTURE, USERS, DEVELOPERS, DESIGN, BENCH and PERF-expectations now match the code: the Go 1.27 floor, the aikit v2 layout (DESIGN §1 shows the current ken and aikit trees), the typed-tier packages in the import graph, tool arguments and env vars that were missing (`KEN_MODEL_DIR`, `KEN_RERANK_MODEL_DIR`, `KEN_RERANK_CACHE`, `KEN_USAGE_STATS_PATH`, `KEN_DB_STARTUP_TIMEOUT`), sixteen structural languages from fourteen extractors, and dead links. The never-implemented `KEN_STRUCTURAL_GRAPH` flag is no longer described as live.
 - **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
 
@@ -167,6 +181,10 @@ ranking is unchanged by them.
 - **`THIRD_PARTY_LICENSES.md` lists modules linked only into the Windows binaries** (`github.com/Microsoft/go-winio`). `tools/gen-licenses` now takes the union over every release GOOS/GOARCH instead of the host's.
 
 ### Internal
+
+- **`TestDocLinksResolve` skips `.claude/`.** Agent sessions keep whole checkouts of other commits under
+  `.claude/worktrees/`, and the test read their CHANGELOG and docs index as if they were this tree's, so
+  `make check` failed on a machine that had one.
 
 - **Benchmark and measurement tools no longer report failures as numbers:**
   - `tools/perf-startup-m2` pins `KEN_MCP_LOG_LEVEL=info`; at the default `warn` every launch was timed to its 30 s deadline. A launch that exits or times out is now an error, not a sample.
