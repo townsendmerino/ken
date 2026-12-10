@@ -69,6 +69,11 @@ func TestDocLinksResolve(t *testing.T) {
 		// relative links resolve against the embed root, not the repo, so
 		// they're not browsable links — skip the whole demo tree.
 		"ken-mcp-docs": true,
+		// .claude/worktrees holds agent sessions' checkouts of other commits
+		// (locally git-excluded, absent in CI). Each is a whole copy of the
+		// docs whose CHANGELOG.md and docs/index.md miss skipFile, which is
+		// keyed from the repo root. The only tracked file is settings.json.
+		".claude": true,
 	}
 	// Files whose links are intentionally not repo-file links: CHANGELOG is
 	// an append-only archive (old entries point at then-current paths), and
