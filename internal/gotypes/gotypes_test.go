@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/townsendmerino/ken/internal/testenv"
 )
 
 // writeTree writes files (path -> content) under a new temporary directory and returns it.
@@ -423,7 +425,7 @@ func TestRenamePlan_mergesConfigurations(t *testing.T) {
 		t.Fatal("RenamePlan wrote to the repository")
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"apply", patch}} {
-		cmd := exec.Command("git", args...)
+		cmd := testenv.Command(t, "git", args...)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s\npatch:\n%s", args, err, out, plan.Patch)
@@ -525,7 +527,7 @@ func TestRealGopls(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"apply", patch}} {
-		cmd := exec.Command("git", args...)
+		cmd := testenv.Command(t, "git", args...)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s\n%s", args, err, out, plan.Patch)

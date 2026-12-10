@@ -23,11 +23,15 @@ import (
 // or the file is listed in directExecFiles with the number of such calls
 // and the reason.
 var directExecTools = map[string]bool{
-	"go":  true, // builds and `go list`; needs the real HOME for its caches
-	"git": true,
+	"go": true, // builds and `go list`; needs the real HOME for its caches
 }
 
 var directExecFiles = map[string]int{
+	// Asks git for this checkout's own git dir.
+	"bench/internal/provenance/provenance_test.go": 1,
+	// Compares ken's ignore rules with git's, in an environment with every
+	// inherited GIT_* variable stripped (gitEnv).
+	"internal/repo/gitignore_differential_test.go": 2,
 	// Runs tools/build-docs-mcp.sh, which runs `go build`: a development
 	// tool, not a ken binary. The server it builds is started through
 	// testenv.

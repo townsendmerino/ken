@@ -5,10 +5,9 @@ package engine
 // into several tokens) plus one token per other non-whitespace rune. It
 // errs slightly high on dense punctuation, the safe direction for a
 // budget. It is NOT an exact token count — ken deliberately does not link
-// a BPE tokenizer (e.g. tiktoken) into its released binaries, so this is
-// the same heuristic mcp/token_budget.go uses to apply a search/find_related
-// max_tokens budget, exported here so other callers (and tack) can budget
-// their own context assembly against it without duplicating the estimate.
+// a BPE tokenizer (e.g. tiktoken) into its released binaries. The MCP
+// search/find_related max_tokens budget uses it, and it is exported so other
+// callers (and tack) can budget their own context assembly the same way.
 func ApproxTokens(s string) int {
 	tokens, run := 0, 0
 	flush := func() {

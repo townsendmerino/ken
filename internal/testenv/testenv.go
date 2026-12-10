@@ -5,7 +5,9 @@
 //
 // Every test that runs such a binary uses Command or CommandContext.
 // internal/buildchecks' TestSubprocessTestsUseTestenv fails for a test file
-// that calls os/exec directly for anything but the go and git tools.
+// that calls os/exec directly for anything but the go tool. That includes
+// git: Env drops the GIT_* variables a git hook exports, which would point a
+// test's git commands at the enclosing repository.
 package testenv
 
 import (

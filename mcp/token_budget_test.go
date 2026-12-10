@@ -10,28 +10,30 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/townsendmerino/aikit/v2/chunk"
+
+	"github.com/townsendmerino/ken/engine"
 	"github.com/townsendmerino/ken/internal/search"
 )
 
 func TestApproxTokens(t *testing.T) {
 	// Empty is zero; whitespace-only is zero.
-	if got := approxTokens(""); got != 0 {
-		t.Errorf("approxTokens(\"\") = %d, want 0", got)
+	if got := engine.ApproxTokens(""); got != 0 {
+		t.Errorf("engine.ApproxTokens(\"\") = %d, want 0", got)
 	}
-	if got := approxTokens("   \n\t "); got != 0 {
-		t.Errorf("approxTokens(whitespace) = %d, want 0", got)
+	if got := engine.ApproxTokens("   \n\t "); got != 0 {
+		t.Errorf("engine.ApproxTokens(whitespace) = %d, want 0", got)
 	}
 	// A short word is ~1 token; whitespace between words doesn't add tokens.
-	if got := approxTokens("foo bar"); got != 2 {
-		t.Errorf("approxTokens(\"foo bar\") = %d, want 2", got)
+	if got := engine.ApproxTokens("foo bar"); got != 2 {
+		t.Errorf("engine.ApproxTokens(\"foo bar\") = %d, want 2", got)
 	}
 	// Punctuation counts as its own token.
-	if got := approxTokens("a.b"); got != 3 { // "a" + "." + "b"
-		t.Errorf("approxTokens(\"a.b\") = %d, want 3", got)
+	if got := engine.ApproxTokens("a.b"); got != 3 { // "a" + "." + "b"
+		t.Errorf("engine.ApproxTokens(\"a.b\") = %d, want 3", got)
 	}
 	// Monotonic: more text costs more.
-	if approxTokens("a short line") >= approxTokens("a considerably longer line of source code here") {
-		t.Errorf("approxTokens should grow with length")
+	if engine.ApproxTokens("a short line") >= engine.ApproxTokens("a considerably longer line of source code here") {
+		t.Errorf("engine.ApproxTokens should grow with length")
 	}
 }
 
@@ -116,7 +118,7 @@ func TestSearchMaxTokens_TruncatesAndReports(t *testing.T) {
 	}
 
 	// Budget for roughly the first result only.
-	budget := approxTokens(full.Results[0].Text) + approxTokens(full.Results[0].File) + rowScaffoldTokens + 1
+	budget := engine.ApproxTokens(full.Results[0].Text) + engine.ApproxTokens(full.Results[0].File) + rowScaffoldTokens + 1
 	trimmed := run(budget)
 	if trimmed.Budget == nil {
 		t.Fatal("max_tokens set → Budget must be non-nil")
