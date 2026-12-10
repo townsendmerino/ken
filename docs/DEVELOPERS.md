@@ -445,7 +445,7 @@ exit paths.
   canonical C tree-sitter and its cgo bindings. `odvcencio/gotreesitter`
   is the viable pure-Go GLR tree-sitter with the grammar coverage ken's
   sixteen languages need. It's a **third-party** dependency: ken
-  consumes its published tags directly (currently `v0.58.0`) — there is
+  consumes its published tags directly (currently `v0.59.0`) — there is
   **no `replace` directive and no source fork** in this repo, so there's
   no parallel codebase for ken to maintain.
 - **The namespace itself carries no supply-chain weight.** A personal
