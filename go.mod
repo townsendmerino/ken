@@ -12,7 +12,7 @@ require (
 	github.com/odvcencio/gotreesitter v0.58.0
 	github.com/pkoukk/tiktoken-go v0.1.8
 	github.com/townsendmerino/aikit/chunk/treesitter/v2 v2.0.0
-	github.com/townsendmerino/aikit/v2 v2.0.0
+	github.com/townsendmerino/aikit/v2 v2.2.0
 	go.uber.org/goleak v1.3.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/time v0.16.0
