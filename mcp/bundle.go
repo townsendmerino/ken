@@ -85,9 +85,7 @@ type RepoBundle struct {
 // the same names mean; Close stops any in-flight build and releases the
 // source (for an engine.Workspace, its watcher too).
 type StructuralSource interface {
-	StructuralIndex(ctx context.Context) *engine.StructuralIndex
-	StructuralPending() bool
-	StructuralIfBuilt() *engine.StructuralIndex
+	engine.StructuralSource
 	Close() error
 }
 

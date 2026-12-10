@@ -26,39 +26,10 @@ import (
 // small fixed remainder.
 const rowScaffoldTokens = 8
 
-// approxTokens is a fast, dependency-free estimate of how many LLM tokens s
-// costs. It counts ~4 characters per alphanumeric run (BPE splits long
-// identifiers into several tokens) plus one token per other non-whitespace
-// rune. It errs slightly high on dense punctuation, which is the safe direction
-// for a budget — return a little less rather than overshoot. It is NOT an exact
-// token count; see the file header for why ken keeps it approximate.
-func approxTokens(s string) int {
-	tokens, run := 0, 0
-	flush := func() {
-		if run > 0 {
-			tokens += (run + 3) / 4 // ceil(run/4)
-			run = 0
-		}
-	}
-	for _, r := range s {
-		switch {
-		case r == ' ' || r == '\t' || r == '\n' || r == '\r':
-			flush()
-		case r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
-			run++
-		default:
-			flush()
-			tokens++ // a symbol / punctuation rune ≈ its own token
-		}
-	}
-	flush()
-	return tokens
-}
-
 // resultTokens estimates the token cost of one rendered result: its chunk text,
 // its file path (part of every result's header), plus the fixed scaffolding.
 func resultTokens(r engine.Result) int {
-	return approxTokens(r.Chunk.Text) + approxTokens(r.Chunk.File) + rowScaffoldTokens
+	return engine.ApproxTokens(r.Chunk.Text) + engine.ApproxTokens(r.Chunk.File) + rowScaffoldTokens
 }
 
 // applyTokenBudget greedily keeps the ranked results whose cumulative estimated

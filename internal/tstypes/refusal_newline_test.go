@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/townsendmerino/ken/internal/testenv"
+
 	"github.com/townsendmerino/ken/internal/lsp"
 )
 
@@ -111,7 +113,7 @@ func TestRenamePlan_aFileWithNoFinalNewline(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "p.diff"), []byte(p.Patch), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("git", "apply", "p.diff")
+	cmd := testenv.Command(t, "git", "apply", "p.diff")
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git apply: %v\n%s\npatch:\n%s", err, out, p.Patch)

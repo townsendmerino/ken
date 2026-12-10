@@ -31,7 +31,7 @@ var escapeHatchUsers = map[string]int{
 	// RepoBundle's own StructuralIndex / StructuralIfBuilt methods. For a
 	// bundle built on a Workspace those methods forward to the Workspace's
 	// accessors, which is the one place ken calls them.
-	"mcp/bundle.go": 12,
+	"mcp/bundle.go": 10,
 	// Cache.Get has returned *WatchedIndex since v0.3; the signature is
 	// public API.
 	"mcp/cache.go": 1,

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/townsendmerino/ken/internal/testenv"
 )
 
 // gitApplies checks a patch with git apply --check, applies it, and returns the file it leaves.
@@ -19,7 +21,7 @@ func gitApplies(t *testing.T, before, patch string) string {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"apply", "--check", "p.diff"}, {"apply", "p.diff"}} {
-		cmd := exec.Command("git", args...)
+		cmd := testenv.Command(t, "git", args...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %s: %v\n%s\npatch:\n%s", strings.Join(args, " "), err, out, patch)

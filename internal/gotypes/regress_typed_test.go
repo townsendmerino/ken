@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/townsendmerino/ken/internal/testenv"
 )
 
 var linuxOnly = Config{Configs: []BuildConfig{
@@ -82,7 +84,7 @@ func TestRenamePlan_aFileWithNoFinalNewline(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"apply", "--check", "p.diff"}, {"apply", "p.diff"}} {
-		cmd := exec.Command("git", args...)
+		cmd := testenv.Command(t, "git", args...)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %s: %v\n%s\npatch:\n%s", strings.Join(args, " "), err, out, plan.Patch)

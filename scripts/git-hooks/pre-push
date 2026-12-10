@@ -10,6 +10,12 @@
 # Bypass a single push with `git push --no-verify` (e.g. pushing a WIP branch).
 set -euo pipefail
 
+# git exports GIT_DIR (absolute, when pushing from a worktree) and friends to
+# hooks. A test that runs git in a temp dir would then act on this repository:
+# `git init` has rewritten its config. Drop them before running anything.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 echo "pre-push: running 'GOWORK=off make check' (gofmt + golangci-lint + vet + tests)…"
 echo "          bypass with 'git push --no-verify'."
 
