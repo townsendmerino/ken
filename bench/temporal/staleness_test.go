@@ -42,7 +42,7 @@ func TestTemporal_WatchStaleness(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWatchedIndex: %v", err)
 	}
-	defer wi.Close()
+	defer func() { _ = wi.Close() }()
 
 	if !finds(wi, oldSym) {
 		t.Fatalf("baseline: %q not found before any edit", oldSym)
@@ -107,7 +107,7 @@ func TestTemporal_WatchSurvivesFileAddAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWatchedIndex: %v", err)
 	}
-	defer wi.Close()
+	defer func() { _ = wi.Close() }()
 
 	const sym = "Blenderphone"
 	write(t, dir, "added.py", "def "+sym+"():\n    return 2\n")

@@ -72,7 +72,7 @@ func walkRuby(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enc
 		// child iteration in case the body lives outside a
 		// body_statement wrapper.
 	case "method":
-		fn := extractRubyMethod(src, n, lang, enclosingClass, false)
+		fn := extractRubyMethod(src, n, lang, enclosingClass)
 		fn.fillSpan(n)
 		fs.Functions = append(fs.Functions, fn)
 		sym := qualifySymbol(enclosingClass, fn.Name)
@@ -105,7 +105,7 @@ func walkRuby(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enc
 			}
 			// `self` keeps recv = enclosingClass.
 		}
-		fn := extractRubyMethod(src, n, lang, recv, true)
+		fn := extractRubyMethod(src, n, lang, recv)
 		fn.fillSpan(n)
 		fs.Functions = append(fs.Functions, fn)
 		sym := qualifySymbol(recv, fn.Name)
@@ -156,7 +156,7 @@ func recurseChildrenRuby(src []byte, n *gotreesitter.Node, lang *gotreesitter.La
 // extractRubyMethod handles both `method` and `singleton_method`
 // shapes. Both have `name` and `parameters` fields with the same
 // internal structure.
-func extractRubyMethod(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclosingClass string, singleton bool) FuncDef {
+func extractRubyMethod(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclosingClass string) FuncDef {
 	fn := FuncDef{
 		IsMethod:       enclosingClass != "",
 		EnclosingClass: enclosingClass,

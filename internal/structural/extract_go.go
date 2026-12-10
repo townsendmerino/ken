@@ -53,10 +53,10 @@ import (
 // The walker is graceful on ERROR-recovered nodes — anything we
 // don't recognize is skipped; the FileStruct just lacks that fact.
 func extractGo(src []byte, root *gotreesitter.Node, lang *gotreesitter.Language, fs *FileStruct) {
-	walkGo(src, root, lang, "", "", fs)
+	walkGo(src, root, lang, "", fs)
 }
 
-func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclosingType, enclosingSymbol string, fs *FileStruct) {
+func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclosingSymbol string, fs *FileStruct) {
 	if n == nil {
 		return
 	}
@@ -73,7 +73,7 @@ func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 		if body != nil {
 			nc := body.NamedChildCount()
 			for i := range nc {
-				walkGo(src, body.NamedChild(i), lang, enclosingType, sym, fs)
+				walkGo(src, body.NamedChild(i), lang, sym, fs)
 			}
 		}
 	case "method_declaration":
@@ -96,7 +96,7 @@ func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 		if body != nil {
 			nc := body.NamedChildCount()
 			for i := range nc {
-				walkGo(src, body.NamedChild(i), lang, recvType, sym, fs)
+				walkGo(src, body.NamedChild(i), lang, sym, fs)
 			}
 		}
 	case "type_declaration":
@@ -137,10 +137,10 @@ func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 				c.Type(lang) == "selector_expression" {
 				// The call target `x.M` is a call, not a value use: walk
 				// only its operand (`a.b.M()` still has `a.b` to inspect).
-				walkGo(src, c.ChildByFieldName("operand", lang), lang, enclosingType, enclosingSymbol, fs)
+				walkGo(src, c.ChildByFieldName("operand", lang), lang, enclosingSymbol, fs)
 				continue
 			}
-			walkGo(src, c, lang, enclosingType, enclosingSymbol, fs)
+			walkGo(src, c, lang, enclosingSymbol, fs)
 		}
 	case "selector_expression":
 		// A selector outside call-target position: `x.M` passed, stored,
@@ -160,7 +160,7 @@ func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 		}
 		nc := n.NamedChildCount()
 		for i := range nc {
-			walkGo(src, n.NamedChild(i), lang, enclosingType, enclosingSymbol, fs)
+			walkGo(src, n.NamedChild(i), lang, enclosingSymbol, fs)
 		}
 	case "import_declaration":
 		// `import_declaration` → one or more `import_spec`
@@ -196,7 +196,7 @@ func walkGo(src []byte, n *gotreesitter.Node, lang *gotreesitter.Language, enclo
 	default:
 		nc := n.NamedChildCount()
 		for i := range nc {
-			walkGo(src, n.NamedChild(i), lang, enclosingType, enclosingSymbol, fs)
+			walkGo(src, n.NamedChild(i), lang, enclosingSymbol, fs)
 		}
 	}
 }

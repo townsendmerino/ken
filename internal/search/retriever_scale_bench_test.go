@@ -133,8 +133,6 @@ func TestRetrieverScaleSweep(t *testing.T) {
 			r = nil
 			_ = r
 		}
-		vecs = nil
-		queries = nil
 	}
 
 	t.Logf("scale sweep done in %.0fs", time.Since(tSuiteStart).Seconds())

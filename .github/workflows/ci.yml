@@ -70,6 +70,15 @@ jobs:
           # file with "could not load export data".
           version: v2.14.0
 
+      # The run above never sees //go:build bench files, which is where
+      # unchecked errors and dead assignments piled up unnoticed.
+      - name: golangci-lint (bench tag)
+        if: matrix.os == 'ubuntu-latest'
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0
+          args: --build-tags=bench
+
       - name: go build ./...
         run: go build ./...
 

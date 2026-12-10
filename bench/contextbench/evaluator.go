@@ -68,7 +68,7 @@ func RunEvaluator(ctx context.Context, cfg EvaluatorConfig) ([]EvaluatedMetric, 
 		}
 		cfg.OutPath = tmpOut.Name()
 		_ = tmpOut.Close()
-		defer os.Remove(cfg.OutPath)
+		defer func() { _ = os.Remove(cfg.OutPath) }()
 	}
 
 	cmd := exec.CommandContext(ctx, cfg.PythonBin,

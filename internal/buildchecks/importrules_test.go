@@ -45,7 +45,7 @@ var importRules = map[string][]string{
 	"bench/internal/benchenv":     {"engine", "internal/envcfg", "internal/search", "internal/structural"},
 	"bench/internal/provenance":   {"internal/search"},
 	"bench/internal/semblecorpus": {},
-	"bench/ndcg":                  {"internal/search"},
+	"bench/ndcg":                  {},
 	"bench/temporal":              {},
 	"bench/tokens":                {"internal/envcfg", "internal/repo", "internal/search", "mcp"},
 
@@ -123,7 +123,6 @@ var searchImporters = map[string]string{
 	"bench/contextbench/cmd/cb": "bench harness",
 	"bench/internal/benchenv":   "bench harness",
 	"bench/internal/provenance": "bench harness",
-	"bench/ndcg":                "bench harness",
 	"bench/tokens":              "bench harness",
 }
 

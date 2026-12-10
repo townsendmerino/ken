@@ -192,7 +192,7 @@ func (r *Runner) renamePlan(ctx context.Context, symbol, newName string) (*Renam
 	}
 	plan := &RenamePlan{Symbol: symbol, NewName: newName, Decls: decls}
 	m := r.newRenameMerge()
-	if r.useTypes(askRename) {
+	if r.useTypes() {
 		r.renameTyped(ctx, plan, m, newName)
 		return plan, nil
 	}

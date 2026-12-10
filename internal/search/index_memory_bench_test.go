@@ -246,7 +246,7 @@ func (t *Type%d) Method%d() {}
 type termEntryV170 struct {
 	postings []struct{ doc, tf int32 }
 	df       int
-	maxTf    int32
+	_        int32 // maxTf: kept for the struct size the formula measures
 	minLen   int32
 }
 
@@ -322,7 +322,7 @@ func measureSingleCorpus(t *testing.T, name, root string) CorpusMetrics {
 	if err != nil {
 		t.Fatalf("engine.Open %s: %v", name, err)
 	}
-	defer ws.Close()
+	defer func() { _ = ws.Close() }()
 
 	st := ws.Status()
 	n := st.ChunkCount
@@ -515,8 +515,7 @@ func TestIndexMemoryCompositionCorpora(t *testing.T) {
 		}
 	}
 	if kernelPath != "" {
-		m := measureSingleCorpus(t, "linux-kernel", kernelPath)
-		results = append(results, m)
+		measureSingleCorpus(t, "linux-kernel", kernelPath) // logs its own figures
 	} else {
 		t.Logf("Linux kernel checkout: absent (skipped)")
 	}

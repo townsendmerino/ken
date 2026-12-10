@@ -205,7 +205,7 @@ func (a *ArmKen) Retrieve(ctx context.Context, repoDir, problemStatement string,
 	if err != nil {
 		return nil, ArmStats{}, fmt.Errorf("open workspace: %w", err)
 	}
-	defer ws.Close()
+	defer func() { _ = ws.Close() }()
 	buildTime := time.Since(t0).Milliseconds()
 
 	t1 := time.Now()
@@ -420,7 +420,7 @@ func (a *ArmKenAlpha) Retrieve(ctx context.Context, repoDir, problemStatement st
 	if err != nil {
 		return nil, ArmStats{}, fmt.Errorf("open workspace: %w", err)
 	}
-	defer ws.Close()
+	defer func() { _ = ws.Close() }()
 	buildTime := time.Since(t0).Milliseconds()
 
 	t1 := time.Now()

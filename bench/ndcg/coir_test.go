@@ -238,7 +238,7 @@ func TestCoIR_CSNPython(t *testing.T) {
 	sb.WriteString("\n| Mode                | NDCG@10 | Index wall (s) |\n")
 	sb.WriteString("|---------------------|--------:|---------------:|\n")
 	for _, r := range results {
-		sb.WriteString(fmt.Sprintf("| %-19s | %7.4f | %14.1f |\n", r.Mode, r.Avg, r.WallSec))
+		fmt.Fprintf(&sb, "| %-19s | %7.4f | %14.1f |\n", r.Mode, r.Avg, r.WallSec)
 	}
 	t.Log(sb.String())
 

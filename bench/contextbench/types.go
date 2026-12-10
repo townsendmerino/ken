@@ -1,5 +1,6 @@
 //go:build bench
 
+// Package contextbench scores code-retrieval arms against ContextBench's gold line spans.
 package contextbench
 
 import (

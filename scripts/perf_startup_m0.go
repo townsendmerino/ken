@@ -40,8 +40,8 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/townsendmerino/aikit/v2/chunk/markdown"
 	_ "github.com/townsendmerino/aikit/chunk/treesitter/v2"
+	_ "github.com/townsendmerino/aikit/v2/chunk/markdown"
 	"github.com/townsendmerino/aikit/v2/embed"
 	"github.com/townsendmerino/aikit/v2/encoder"
 	"github.com/townsendmerino/ken/internal/search"
@@ -49,29 +49,29 @@ import (
 )
 
 type measurement struct {
-	Corpus              string   `json:"corpus"`
-	CorpusPath          string   `json:"corpus_path"`
-	FileCount           int      `json:"file_count"`
-	ChunkCount          int      `json:"chunk_count"`
-	EmbedLoadMs         float64  `json:"embed_load_ms"`
-	RerankLoadF32Ms     float64  `json:"rerank_load_f32_ms,omitempty"`
-	RerankLoadQ8Ms      float64  `json:"rerank_load_q8_ms,omitempty"`
-	SearchBuildMs       float64  `json:"search_build_ms"`
-	StructuralBuildMs   float64  `json:"structural_build_ms"`
-	StructuralFiles     int      `json:"structural_files"`
-	FirstSearchMs       float64  `json:"first_search_ms"`
-	FirstOutlineMs      float64  `json:"first_outline_ms"`
-	WarmSearchMinMs     float64  `json:"warm_search_min_ms"`
-	WarmSearchMeanMs    float64  `json:"warm_search_mean_ms"`
-	WarmSearchP50Ms     float64  `json:"warm_search_p50_ms"`
-	WarmSearchP95Ms     float64  `json:"warm_search_p95_ms"`
-	WarmSearchP99Ms     float64  `json:"warm_search_p99_ms"`
-	WarmSearchMaxMs     float64  `json:"warm_search_max_ms"`
-	WarmSearchSamples   int      `json:"warm_search_samples"`
-	WarmSearchQuery     string   `json:"warm_search_query"`
-	Mode                string   `json:"mode"`
-	Chunker             string   `json:"chunker"`
-	Notes               []string `json:"notes,omitempty"`
+	Corpus            string   `json:"corpus"`
+	CorpusPath        string   `json:"corpus_path"`
+	FileCount         int      `json:"file_count"`
+	ChunkCount        int      `json:"chunk_count"`
+	EmbedLoadMs       float64  `json:"embed_load_ms"`
+	RerankLoadF32Ms   float64  `json:"rerank_load_f32_ms,omitempty"`
+	RerankLoadQ8Ms    float64  `json:"rerank_load_q8_ms,omitempty"`
+	SearchBuildMs     float64  `json:"search_build_ms"`
+	StructuralBuildMs float64  `json:"structural_build_ms"`
+	StructuralFiles   int      `json:"structural_files"`
+	FirstSearchMs     float64  `json:"first_search_ms"`
+	FirstOutlineMs    float64  `json:"first_outline_ms"`
+	WarmSearchMinMs   float64  `json:"warm_search_min_ms"`
+	WarmSearchMeanMs  float64  `json:"warm_search_mean_ms"`
+	WarmSearchP50Ms   float64  `json:"warm_search_p50_ms"`
+	WarmSearchP95Ms   float64  `json:"warm_search_p95_ms"`
+	WarmSearchP99Ms   float64  `json:"warm_search_p99_ms"`
+	WarmSearchMaxMs   float64  `json:"warm_search_max_ms"`
+	WarmSearchSamples int      `json:"warm_search_samples"`
+	WarmSearchQuery   string   `json:"warm_search_query"`
+	Mode              string   `json:"mode"`
+	Chunker           string   `json:"chunker"`
+	Notes             []string `json:"notes,omitempty"`
 }
 
 type corpusSpec struct {
