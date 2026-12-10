@@ -53,18 +53,18 @@ func main() {
 	}
 
 	var (
-		total              int
-		exactMatch         int
-		mismatch           int
-		goEmpty            int
-		pyEmpty            int
-		mismatches         []mismatchCase
-		goLabelByteSum     int
-		pyLabelByteSum     int
-		differentFuncName  int
-		differentCallSet   int
-		differentRaiseSet  int
-		differentOrdering  int
+		total             int
+		exactMatch        int
+		mismatch          int
+		goEmpty           int
+		pyEmpty           int
+		mismatches        []mismatchCase
+		goLabelByteSum    int
+		pyLabelByteSum    int
+		differentFuncName int
+		differentCallSet  int
+		differentRaiseSet int
+		differentOrdering int
 	)
 
 	for _, e := range entries {

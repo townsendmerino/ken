@@ -32,9 +32,9 @@ import (
 )
 
 type target struct {
-	Name   string
-	URL    string
-	Lang   string
+	Name string
+	URL  string
+	Lang string
 	// SubDir, when non-empty, scopes structural.Build to that
 	// path within the clone. Useful for monorepos where most
 	// folders are tests / fixtures / generated.

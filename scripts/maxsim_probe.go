@@ -10,13 +10,13 @@
 // shortlist doc TWO ways from the SAME forward pass:
 //
 //   - cls    : L2-normalize position 0 of query/doc token matrices,
-//              cosine. Identical to today's neural reranker baseline
-//              (modulo per-query telemetry niceties we don't need here).
+//     cosine. Identical to today's neural reranker baseline
+//     (modulo per-query telemetry niceties we don't need here).
 //   - maxsim : L2-normalize EVERY token, then score =
-//                  Σ over query tokens q_i,  max over doc tokens d_j  (q_i · d_j)
-//              Excludes [CLS], the QueryPrefix tokens (query side), and
-//              [SEP] from both sides. [PAD] is impossible — these are
-//              single-sequence forwards, not batched.
+//     Σ over query tokens q_i,  max over doc tokens d_j  (q_i · d_j)
+//     Excludes [CLS], the QueryPrefix tokens (query side), and
+//     [SEP] from both sides. [PAD] is impossible — these are
+//     single-sequence forwards, not batched.
 //
 // Recall is invariant by construction (same shortlist). The decision
 // metric is mean NDCG@10 + per-query qrel-position delta within the

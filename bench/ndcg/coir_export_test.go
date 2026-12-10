@@ -111,7 +111,11 @@ func TestCoIR_ExportShortlist(t *testing.T) {
 	}
 	defer f.Close()
 	w := bufio.NewWriterSize(f, 1<<20)
-	defer w.Flush()
+	defer func() {
+		if err := w.Flush(); err != nil {
+			t.Errorf("flush: %v", err)
+		}
+	}()
 	enc := json.NewEncoder(w)
 
 	tQuery := time.Now()

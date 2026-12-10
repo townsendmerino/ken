@@ -88,3 +88,9 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// hookCheck checks the edit a tool call is about to make and returns what the agent should be told: "" when there is
+// nothing to say. It reports the tier asked ("go", "ts", "py", or "" for a file of no tier).
+func hookCheck(ctx context.Context, in hookInput, o hookOptions) (text, tier string) {
+	return hookCheckInto(ctx, in, o, nil)
+}

@@ -825,7 +825,7 @@ func (p *program) testVariant(tp *tPackage) *tPackage {
 // scope has (a function called min): an identifier of a non-test file then means the builtin in p and that
 // declaration in the variant. No search asks about a builtin, but a rename of that declaration edits the non-test
 // file, and only p's own check shows what that does to p (ADR-062).
-func (p *program) needsBodies(tp *tPackage, files []*ast.File) bool {
+func (p *program) needsBodies(tp *tPackage) bool {
 	if !tp.full() {
 		return false
 	}
@@ -867,7 +867,7 @@ func (p *program) check(tp *tPackage) {
 		t0 := nowSeconds()
 		files := p.parseAll(tp.Files)
 		tp.parseSeconds = nowSeconds() - t0
-		tp.bodies = p.needsBodies(tp, files)
+		tp.bodies = p.needsBodies(tp)
 		conf := types.Config{
 			Importer:         tImporter{p, tp},
 			Sizes:            p.sizes,

@@ -454,7 +454,7 @@ func (p *program) refreshOnto(l *listing, changed []string, pc *patchProgram) (*
 			if tp == nil || affected[tp] {
 				continue
 			}
-			if was := p.pkgs[tp.ID]; was == nil || np.needsBodies(tp, nil) != was.bodies {
+			if was := p.pkgs[tp.ID]; was == nil || np.needsBodies(tp) != was.bodies {
 				affected[tp] = true
 				direct = append(direct, tp)
 			}

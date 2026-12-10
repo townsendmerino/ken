@@ -57,12 +57,13 @@ gofmt-check: ## fail if any Go file under GOFMT_DIRS is unformatted (the CI gate
 	@out=$$(gofmt -l $(GOFMT_DIRS)); \
 	  if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
-lint: ## run golangci-lint (the exact linter CI requires, pinned $(GOLANGCI_VERSION))
+lint: ## run golangci-lint, default and bench tags, as CI does (pinned $(GOLANGCI_VERSION))
 	@command -v golangci-lint >/dev/null 2>&1 || { \
 	  echo "golangci-lint not found — CI requires it (pinned $(GOLANGCI_VERSION))."; \
 	  echo "install: https://golangci-lint.run/usage/install/  then re-run 'make lint'"; \
 	  exit 1; }
 	golangci-lint run ./...
+	golangci-lint run --build-tags=bench ./...
 
 check: gofmt-check lint vet-bench ## pre-push gate: gofmt-clean + golangci-lint + vet (incl. bench tag) + tests (run as `GOWORK=off make check` to mirror CI)
 	go vet ./...

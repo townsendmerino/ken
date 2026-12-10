@@ -97,7 +97,7 @@ var Engines = []string{EngineTypes, EngineLSP, EngineCLI}
 func (r *Runner) useLSP() bool { return r.Engine != EngineCLI && r.Run == nil }
 
 // useTypes reports whether kind is answered in this process.
-func (r *Runner) useTypes(kind reqKind) bool {
+func (r *Runner) useTypes() bool {
 	return (r.Engine == EngineTypes || r.Engine == "") && r.Run == nil
 }
 
@@ -391,8 +391,8 @@ func (r *Runner) askPooled(ctx context.Context, bc BuildConfig, do func(*lspSess
 func (r *Runner) each(ctx context.Context, decls []Decl, kind reqKind, newName string,
 	got func(bc BuildConfig, d Decl, rp reply) int) (runs []ConfigRun, incomplete bool) {
 	shots := map[string]*lspSession{}
-	var typed [][]typedCell                    // [declaration][configuration], when answered in this process
-	if r.useTypes(kind) && kind != askRename { // (a rename in this process does not come through here)
+	var typed [][]typedCell                // [declaration][configuration], when answered in this process
+	if r.useTypes() && kind != askRename { // (a rename in this process does not come through here)
 		typed = r.askAllTyped(ctx, decls, kind)
 	}
 	defer func() {

@@ -448,8 +448,8 @@ func report(rows []scoreRow) string {
 		if c.base > 0 {
 			rate = float64(c.survived) / float64(c.base)
 		}
-		sb.WriteString(fmt.Sprintf("| %s | %s | %d | %d | %.2f | %d |\n",
-			k.mutation, k.mode, c.base, c.survived, rate, c.rescued))
+		fmt.Fprintf(&sb, "| %s | %s | %d | %d | %.2f | %d |\n",
+			k.mutation, k.mode, c.base, c.survived, rate, c.rescued)
 	}
 	return sb.String()
 }

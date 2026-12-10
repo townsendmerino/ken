@@ -17,10 +17,6 @@ type BootstrapCI struct {
 	High float64 `json:"high"`
 }
 
-func (b BootstrapCI) String() string {
-	return fmt.Sprintf("%.4f [%.4f, %.4f] (N=%d)", b.Mean, b.Low, b.High, b.N)
-}
-
 // PairedBootstrapCI computes the mean difference and 95% confidence interval using
 // numResamples bootstrap draws with replacement and a deterministic PRNG seed.
 func PairedBootstrapCI(diffs []float64, numResamples int, seed int64) BootstrapCI {
@@ -159,8 +155,8 @@ func FormatComparisonTable(comparisons []PairComparison) string {
 	b.WriteString("| Comparison | Metric | Budget | Mean Delta (A − B) | 95% Bootstrap CI | N Tasks |\n")
 	b.WriteString("|---|---|---:|---:|---|---:|\n")
 	for _, c := range comparisons {
-		b.WriteString(fmt.Sprintf("| %s − %s | %s | %d | %+.4f | [%+.4f, %+.4f] | %d |\n",
-			c.ArmA, c.ArmB, c.Metric, c.Budget, c.Overall.Mean, c.Overall.Low, c.Overall.High, c.Overall.N))
+		fmt.Fprintf(&b, "| %s − %s | %s | %d | %+.4f | [%+.4f, %+.4f] | %d |\n",
+			c.ArmA, c.ArmB, c.Metric, c.Budget, c.Overall.Mean, c.Overall.Low, c.Overall.High, c.Overall.N)
 	}
 	return b.String()
 }

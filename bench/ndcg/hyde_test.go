@@ -601,11 +601,11 @@ func TestHyDE_M0(t *testing.T) {
 			if enc, ok := c.predictor.(*encoderPredictor); ok {
 				dist, meanTop1, nq := enc.Histogram()
 				var hb strings.Builder
-				hb.WriteString(fmt.Sprintf("  encoder threshold-pass histogram (n=%d, mean top-1 cosine=%.3f, threshold=%.2f):",
-					nq, meanTop1, enc.threshold))
+				fmt.Fprintf(&hb, "  encoder threshold-pass histogram (n=%d, mean top-1 cosine=%.3f, threshold=%.2f):",
+					nq, meanTop1, enc.threshold)
 				for k, count := range dist {
 					if count > 0 {
-						hb.WriteString(fmt.Sprintf(" [k=%d:%d]", k, count))
+						fmt.Fprintf(&hb, " [k=%d:%d]", k, count)
 					}
 				}
 				t.Log(hb.String())
@@ -643,16 +643,16 @@ func TestHyDE_M0(t *testing.T) {
 	// "oracle-max", "prf-top10-k8", ...).
 	var sb strings.Builder
 	sb.WriteString("\n\nHyDE bench=" + benchDir + " (chunker=" + chunker + ", snippets=" + modelID + ")\n")
-	sb.WriteString(fmt.Sprintf("queries=%d  rerank=%v\n", len(keep), rerankEnabled))
-	sb.WriteString(fmt.Sprintf("\n| Mode          | Cell         |   R@%d | NDCG@10 | NDCG NL | NDCG sym | R@10  | R@100 |\n", rerankNForGate))
+	fmt.Fprintf(&sb, "queries=%d  rerank=%v\n", len(keep), rerankEnabled)
+	fmt.Fprintf(&sb, "\n| Mode          | Cell         |   R@%d | NDCG@10 | NDCG NL | NDCG sym | R@10  | R@100 |\n", rerankNForGate)
 	sb.WriteString("|---------------|--------------|------:|--------:|--------:|---------:|------:|------:|\n")
 	for _, r := range results {
 		sym := fmt.Sprintf("%.4f", r.Symbol)
 		if r.SymCnt == 0 {
 			sym = "n/a"
 		}
-		sb.WriteString(fmt.Sprintf("| %-13s | %-12s | %5.4f | %7.4f | %7.4f | %8s | %5.4f | %5.4f |\n",
-			r.Mode, r.Name, r.RerankNGate, r.NDCG10, r.NL, sym, r.R10, r.R100))
+		fmt.Fprintf(&sb, "| %-13s | %-12s | %5.4f | %7.4f | %7.4f | %8s | %5.4f | %5.4f |\n",
+			r.Mode, r.Name, r.RerankNGate, r.NDCG10, r.NL, sym, r.R10, r.R100)
 	}
 	t.Log(sb.String())
 

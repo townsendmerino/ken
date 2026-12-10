@@ -38,7 +38,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -406,16 +405,4 @@ func redactEnvValue(name, value string) string {
 		}
 	}
 	return value
-}
-
-// SortedEnvKeys is a small convenience for renderers that want a
-// stable iteration order; encoding/json already sorts map keys, so
-// the JSON itself is deterministic without it.
-func SortedEnvKeys(env map[string]string) []string {
-	keys := make([]string, 0, len(env))
-	for k := range env {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
