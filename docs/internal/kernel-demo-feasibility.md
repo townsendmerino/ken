@@ -81,14 +81,14 @@ the answer.
 ## Decision rule
 
 - **If subsystem-scale hybrid p50 stays low and RSS is sane** → the full-kernel demo is viable; re-run on the whole tree for the headline number and ship it with real numbers.
-- **If p50 climbs steeply across the ramp** → don't demo full-kernel *hybrid*. Two honest alternatives:
+- **If p50 climbs steeply across the ramp** → don't demo full-kernel *hybrid*. Two candid alternatives:
   1. **Scope to a subsystem** ("ken searches the kernel's networking stack") — impressive, stays under the wall, and is the natural place the SIMD win is still visible.
   2. **Full-kernel in bm25 mode**, framed as indexing throughput + lexical search at kernel scale (sidesteps the O(N) scan and the multi-GB matrix; costs the ~14 pp hybrid recall).
 - **Either way**, the perf work itself (SIMD f32, int8 reranker, ~21× less reranker RAM, 3× hybrid p50) demos best on a small–medium interactive corpus where sub-2 ms p50 is *visible* — the kernel's O(N) scan masks exactly the win you'd be showcasing.
 
 ## Credibility angle (consulting goal)
 
-"I measured ken honestly against the kernel, found the flat-ANN wall at ~N chunks, then measured the fix — wiring aikit's already-shipped `FlatI8`/`FlatBinary`/`HNSW` — against the recall bar" is a stronger engineering story than a cherry-picked win: it shows you know your own complexity curve *and* your dependency's toolbox. Bonus credibility, and squarely on-brand for the pure-Go-no-cgo thesis: the archsimd NO-GO (`docs/task-archsimd-eval.md`) is itself a publishable artifact — a rigorous *no*, backed by a roofline, is rarer and more trustworthy than a cherry-picked yes. The harness output is what both stories are built on.
+"I measured ken carefully against the kernel, found the flat-ANN wall at ~N chunks, then measured the fix — wiring aikit's already-shipped `FlatI8`/`FlatBinary`/`HNSW` — against the recall bar" is a stronger engineering story than a cherry-picked win: it shows you know your own complexity curve *and* your dependency's toolbox. Bonus credibility, and squarely on-brand for the pure-Go-no-cgo thesis: the archsimd NO-GO (`docs/task-archsimd-eval.md`) is itself a publishable artifact — a rigorous *no*, backed by a roofline, is rarer and more trustworthy than a cherry-picked yes. The harness output is what both stories are built on.
 
 ## Note on sandbox measurement
 

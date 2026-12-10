@@ -109,7 +109,7 @@ runtime/proc.go:1338:	// - Time spent blocked on a sync.Mutex or sync.RWMutex...
 
 Three candidates were considered in Phase 1 and cut for honesty:
 
-- **"how does append decide to reallocate"** → ken's top hit on this corpus was `math/big/internal/asmgen/mul.go` (after `cmd/` exclusion), not `runtime/slice.go::growslice`. Hybrid retrieval doesn't bridge "append reallocate" → growslice on the stdlib corpus regardless of phrasing. Honest miss; cut.
+- **"how does append decide to reallocate"** → ken's top hit on this corpus was `math/big/internal/asmgen/mul.go` (after `cmd/` exclusion), not `runtime/slice.go::growslice`. Hybrid retrieval doesn't bridge "append reallocate" → growslice on the stdlib corpus regardless of phrasing. Candid miss; cut.
 - **"where backpressure or flow control happens on a channel"** → query is genuinely ambiguous ("channel" = Go channel vs HTTP/2 stream). The rephrased version *"where do goroutines block on a full channel"* (Phase 1(A) query #5) lands cleanly; the original was cut to avoid the ambiguity.
 - **"how does HTTP request cancellation propagate"** → original phrasing landed on `net/http/httputil/reverseproxy.go` (plausible but not canonical); the rephrasing in Phase 1(A) query #2 lands on `prepareTransportCancel` instead. Original cut.
 

@@ -7,9 +7,10 @@ The name: "ken" is Scottish/Old English for *to perceive, to know* ("beyond my k
 ## Status
 
 - **ken 1.0.0 shipped + tagged 2026-06-06.** Public API frozen; 13 languages; structural tools; DB-schema indexing; opt-in neural reranker; model auto-fetch; macOS/Linux/Windows binaries. This §Status records the original build order; the authoritative current-state map is [ARCHITECTURE.md](../ARCHITECTURE.md) + the [CHANGELOG](../CHANGELOG.md).
+- **Paths below:** since ADR-034 the algorithm packages (`chunk`, `embed`, `ann`, `bm25`, `tokenizer`, `safetensors`, `encoder`, `topk`, `fuse`) live in the sibling [aikit](https://github.com/townsendmerino/aikit) module, so a path written as `internal/chunk/...` or `internal/embed/...` elsewhere in this document is now `aikit/chunk/...`, `aikit/embed/...` and so on (the WordPiece tokenizer is `aikit/tokenizer`, the safetensors reader `aikit/safetensors`). ken's own packages are mapped in [ARCHITECTURE.md](../ARCHITECTURE.md).
 - **Build order: complete** (Stages 1–5; see [Decisions](#decisions) below).
 - **Embedding parity: 18-case golden suite** passes at cosine ≥ 1 − 1e-5 against `StaticModel.encode()`.
-- **Tokenizer parity: 11,447-input corpus-scale harness** (now in aikit: `scripts/parity_dump.py` + `embed/parity_test.go` under build tag `parity`, post-ADR-034) reports 0 drift across `normalize` / `pre_tokenize` / `wordpiece` / `other`. Surfaced and fixed three real bugs the spot-check had missed (see §3).
+- **Tokenizer parity: 11,447-input corpus-scale harness** (now in aikit: `scripts/oracle/parity_dump.py` + `embed/parity_test.go` under build tag `parity`, post-ADR-034) reports 0 drift across `normalize` / `pre_tokenize` / `wordpiece` / `other`. Surfaced and fixed three real bugs the spot-check had missed (see §3).
 - **Hybrid retrieval: ported verbatim** from semble's live source (`search.py`, `ranking/{boosting,penalties,weighting}.py`, `tokens.py`); see §7.
 - **MCP server: drop-in replacement** for semble's MCP server; same tool surface and wire format (§8).
 - **NDCG vs semble: measured at v0.1.0, re-measured with tree-sitter at v0.2.0** — v0.1.0 hybrid 0.842 (regex chunker) vs semble 0.854 (Δ −0.012, 63 repos × 1251 queries). v0.2.0 added the tree-sitter chunker via `gotreesitter`: hybrid 0.838 (Δ −0.004 vs regex baseline — within noise). Per-language signal is mixed: clear wins on Kotlin/Zig/TypeScript/Java/PHP, losses on Python/Rust/C/Lua/Scala. **Decision: default chunker stays `regex` in v0.2.0; treesitter is opt-in** (see [`DECISIONS.md` ADR-011](internal/DECISIONS.md#adr-011-default-chunker-stays-regex-in-v020-treesitter-is-opt-in) and the per-language recommendation table in [README.md "Choosing a chunker"](../README.md#choosing-a-chunker)). Semantic raw matches within 0.003 (validates algorithm port); BM25 tokenizer brought to verbatim semble parity. The residual gap to semble (≈0.012) is now empirically established as **not primarily a chunker problem** — tree-sitter chunking traded wins for losses without net movement.
@@ -21,7 +22,7 @@ The summary below pins the as-built choices. For the full ADR-style record of ea
 
 - **cgo: not allowed.** Pure Go. Single static binary, free `GOOS`/`GOARCH` cross-compile, no `libtokenizers.a` to vendor per platform. ([ADR-001](internal/DECISIONS.md#adr-001-pure-go-no-cgo))
 - **Chunking: all three options behind a `Chunker` interface**, selectable at runtime. v1 ships Option C (hand-rolled per-language regex); A (tree-sitter via gotreesitter) lands in v0.2.0; B (Chroma) remains a documented future path (§2, §10). ([ADR-005](internal/DECISIONS.md#adr-005-chunker-interface-with-three-pluggable-options-ship-c-first), [ADR-010](internal/DECISIONS.md#adr-010-tree-sitter-via-gotreesitter-instead-of-wazerowasm))
-- **Tokenizer: hand-rolled WordPiece** in `internal/embed/tokenize.go`, ~400 LOC, no external tokenizer dependency. Validated against `transformers.AutoTokenizer` on 11k+ inputs (§3). ([ADR-003](internal/DECISIONS.md#adr-003-hand-rolled-wordpiece-tokenizer))
+- **Tokenizer: hand-rolled WordPiece** in `aikit/tokenizer/tokenize.go`, ~400 LOC, no external tokenizer dependency. Validated against `transformers.AutoTokenizer` on 11k+ inputs (§3). ([ADR-003](internal/DECISIONS.md#adr-003-hand-rolled-wordpiece-tokenizer))
 - **Tokenizer model type: WordPiece**, confirmed against the live `tokenizer.json` for `minishlab/potion-code-16M`.
 - **Vocab size / embedding dim:** 61,826 × 256, confirmed from the safetensors header.
 - **`tokenizer_config.json` settings:** file doesn't exist on HF. Equivalent settings come from `tokenizer.json`'s BertNormalizer (`lowercase:true`, `strip_accents:null` → strips, `handle_chinese_chars:true`). No `[CLS]`/`[SEP]`/`[MASK]` — only `[PAD]`=0 and `[UNK]`=1.
@@ -46,76 +47,60 @@ The Model2Vec Rust port at [github.com/MinishLab/model2vec-rs](https://github.co
 
 ## 1. Project layout
 
-> **⚠️ Historical (pre-ADR-034).** The tree below predates the aikit extraction: `internal/chunk`, `internal/embed`, `internal/ann`, and `internal/bm25` now live in the external [aikit](https://github.com/townsendmerino/aikit) module (as `chunk`, `embed`, `ann`, `bm25` — plus `encoder`, `topk`, `fuse`). For the current layout, see **[ARCHITECTURE.md](../ARCHITECTURE.md)** — it is the authoritative map; this section is kept as design history.
+Two modules. ken is the code-search product; the generic retrieval primitives live in the sibling [aikit](https://github.com/townsendmerino/aikit) module (ADR-034; ken pins `aikit/v2` and `aikit/chunk/treesitter/v2`). The dependency runs one way, ken → aikit. [ARCHITECTURE.md](../ARCHITECTURE.md) is the maintained map (with the import graph, enforced by `internal/buildchecks`); this is the same layout as a tree.
 
 ```
 ken/
 ├── cmd/
-│   ├── ken/                 # CLI: index / search
-│   └── ken-mcp/             # MCP server entry point
+│   ├── ken/                 # CLI: index / search / bench / perf / doctor / go|ts|py / hook ...
+│   │   └── internal/        #   cli (search plumbing), measure (bench + perf harness)
+│   ├── ken-mcp/             # MCP server binary (stdio and HTTP); assembly in internal/server
+│   └── ken-mcp-docs/        # embedded-corpus server built on mcp.Run
+├── engine/                  # in-process library face: Open, Workspace, search, structural, typed tiers
+├── mcp/                     # MCP server library: Run, NewServer, cache, clone (SSRF guard), tool handlers
+│   └── db/                  #   Tier-2 DB opt-in (keeps mcp itself DB-free)
 ├── internal/
-│   ├── chunk/               # code chunking (Chunker interface + impls)
-│   │   ├── chunk.go         # Chunk type
-│   │   ├── registry.go      # Chunker interface + Register/Get + ChunkFile routing (the swappable seam)
-│   │   ├── line_chunker.go  # LineChunker wrapped to the interface ("line")
-│   │   ├── regex/           # Option C — hand-rolled per-language (v1 default)
-│   │   │   ├── chunker.go   # generic line-walking engine + LanguageRules; self-registers "regex"
-│   │   │   ├── python.go
-│   │   │   ├── golang.go
-│   │   │   ├── typescript.go # also handles JavaScript (shared ruleset)
-│   │   │   ├── java.go
-│   │   │   └── rust.go
-│   │   ├── lines.go         # fallback line chunker (50-line, 5-overlap)
-│   │   └── languages.go     # extension → language map (mirrors sources.FILE_TYPES)
-│   ├── embed/               # Model2Vec inference
-│   │   ├── model.go         # StaticModel: orchestrates tokenize → gather → pool → norm
-│   │   ├── tokenize.go      # hand-rolled WordPiece (BertNormalizer + BertPreTokenizer + WordPiece)
-│   │   ├── safetensors.go   # parse safetensors header, mmap the three M2V tensors
-│   │   └── pool.go          # mean-pool + L2 normalize (with mapping[] indirection)
-│   ├── bm25/                # bm25s-equivalent sparse scorer
-│   │   ├── index.go         # build from token streams (CSR matrix)
-│   │   ├── query.go         # get_scores
-│   │   └── tokenize.go      # identifier-aware tokenizer (camelCase / snake_case splitter)
-│   ├── ann/                 # vicinity equivalent
-│   │   └── flat.go          # cosine over dense matrix; HNSW behind an interface
-│   ├── search/              # the orchestration layer
-│   │   ├── index.go         # Index: FromPath, Search, FindRelated; Mode enum
-│   │   ├── hybrid.go        # candidate pool (top_k*5) + RRF fusion (k=60)
-│   │   ├── rerank.go        # definition / embedded-symbol / stem / file-coherence boosts
-│   │   ├── penalties.go     # path penalties + file-saturation decay (rerank_topk)
-│   │   ├── adaptive.go      # symbol-like vs NL query classifier + resolveAlpha
-│   │   └── watch.go         # WatchedIndex: fsnotify + atomic.Pointer[Index] snapshot swap (v0.3, ADR-012)
-│   └── repo/                # source acquisition
-│       └── walk.go          # gitignore-respecting walk (pathspec equivalent); `fs.FS`-canonical as of v0.5.0 (ADR-014); nested `.gitignore` honored via per-dir scope stack (ADR-015)
-├── mcp/                     # MCP server: tool registration, repo cache, shallow clone
-│   ├── server.go
-│   ├── cache.go
-│   ├── clone.go
-│   └── types.go
-├── scripts/                 # Python reference + parity dumper
-│   ├── pin_inference.py     # 18-case embedding golden generator
-│   ├── parity_dump.py       # 100k-input tokenizer parity dumper
-│   └── adversarial.txt      # hand-crafted edge cases for parity
-├── docs/
-│   └── DESIGN.md            # this file
-├── testdata/                # parity fixtures (large per-machine artifacts gitignored)
-├── LICENSE                  # MIT (ken's own code)
-├── NOTICE                   # attribution for potion-code-16M (MIT) + arctic-embed (Apache-2.0)
-├── README.md
-├── CLAUDE.md                # contributor guide
+│   ├── search/              # Index, WatchedIndex, hybrid.go (candidates + fusion), rerank.go,
+│   │                        #   penalties.go, adaptive.go: the semble-specific ranking stays here
+│   ├── structural/          # tree-sitter extraction, Arm B enrichment (ADR-035)
+│   ├── repo/                # gitignore-respecting walk (fs.FS canonical, nested .gitignore)
+│   ├── sql/ · db/           # .sql migration folding · live schema introspection
+│   ├── gotypes/ · tstypes/ · pytypes/   # Go / TypeScript / Python typed tiers
+│   ├── lsp/ · lspcheck/ · hooksock/     # language-server client, shared edit check, hook socket
+│   ├── envcfg/ · status/ · mcplog/      # every KEN_* read, doctor/status report, stderr logger
+│   └── binfmt · bytesize · usage · modelfetch · embedcache · perf · devtools · testenv · buildchecks
+├── bench/                   # semble NDCG, token budget, ContextBench, chunk-diff, temporal harnesses
+├── tools/ · scripts/        # repo tooling (Go) · one-off probes and Python references
+├── demos/                   # downloadable mcp.Run demo corpora + transcripts
+├── docs/                    # this file, USERS, DEVELOPERS, BENCH, PERF-expectations, internal/ (ADRs)
+├── testdata/                # fixtures (large per-machine artifacts gitignored)
+├── LICENSE · NOTICE         # MIT (ken's own code); attribution for potion-code-16M (MIT) + arctic-embed (Apache-2.0)
+├── README.md · CLAUDE.md · ARCHITECTURE.md · CHANGELOG.md
 └── go.mod                   # module github.com/townsendmerino/ken
+
+aikit/                       # github.com/townsendmerino/aikit/v2 (separate repo)
+├── chunk/                   # Chunk type, Chunker interface, registry; line · regex · markdown chunkers
+│   └── treesitter/          #   own module (aikit/chunk/treesitter/v2), backed by gotreesitter
+├── tokenizer/               # hand-rolled WordPiece (also BPE, unigram): tokenize.go
+├── safetensors/             # safetensors reader with an mmap'd zero-copy view
+├── embed/                   # Model2Vec StaticModel: tokenize → gather → weight → pool → L2 normalize
+├── bm25/                    # bm25s-equivalent sparse scorer, identifier-aware tokenizer
+├── ann/                     # dense stores: flat (exact), int8 and binary variants, HNSW
+├── fuse/ · topk/ · hybrid/  # RRF fusion, top-k heaps, an opt-in retrieve-and-fuse wrapper (ken does not use it)
+├── encoder/ · linalg/       # transformer reranker forward pass and its kernels (SIMD where available)
+└── scripts/oracle/          # Python references: pin_inference.py, parity_dump.py
 ```
 
 ### Dependency picks
 
 | Need | Choice | Why |
 |---|---|---|
-| Code chunking | **Hand-rolled per-language regex (Option C) behind a `Chunker` interface, v1 default.** Chroma (B) and WASM tree-sitter (A) ship as alternatives in later versions, selectable via `--chunker=...`. As of v0.6.0, a `markdown` chunker is also registered for documentation corpora. | All four live in `internal/chunk/` (`line`, `regex`, `treesitter`, `markdown`); see §2. |
-| Safetensors | **Hand-rolled reader in `internal/embed/safetensors.go`.** | The format is an 8-byte length + JSON header + raw bytes; ken only ever reads 3 static tensors and wants an `mmap`'d zero-copy view (see §4). A dependency can't give that without fighting its abstraction. ~80 LOC, no external dep. |
-| Tokenizer | **Hand-rolled WordPiece in `internal/embed/tokenize.go`.** | No external tokenizer dep. ~400 LOC. Parity-tested against `transformers.AutoTokenizer`. See §3. |
+| Code chunking | **Hand-rolled per-language regex (Option C) behind a `Chunker` interface, v1 default.** Chroma (B) and WASM tree-sitter (A) ship as alternatives in later versions, selectable via `--chunker=...`. As of v0.6.0, a `markdown` chunker is also registered for documentation corpora. | All four live in `aikit/chunk/` (`line`, `regex`, `treesitter`, `markdown`); see §2. |
+| Safetensors | **Hand-rolled reader in `aikit/safetensors/safetensors.go`.** | The format is an 8-byte length + JSON header + raw bytes; ken only ever reads 3 static tensors and wants an `mmap`'d zero-copy view (see §4). A dependency can't give that without fighting its abstraction. ~80 LOC, no external dep. |
+| Tokenizer | **Hand-rolled WordPiece in `aikit/tokenizer/tokenize.go`.** | No external tokenizer dep. ~400 LOC. Parity-tested against `transformers.AutoTokenizer`. See §3. |
 | MCP | `github.com/modelcontextprotocol/go-sdk` | Official, typed handlers, pure Go. |
 | Git | `github.com/go-git/go-git/v5` | Pure Go, no shell-out, works in containers. |
-| HNSW | `github.com/townsendmerino/aikit/ann` — ken consumes this same package today via `ann.Flat`; HNSW landed alongside in aikit v0.2.0. | Pure Go, same package ken already imports. The future swap is a constructor change (`ann.New(...)` → an HNSW equivalent) rather than a library import, gated on the trigger in §10. Flat scoring is float32-SIMD (`linalg.Dot`, near-exact — reorders only sub-1e-6 ties) and fine at repo scale. |
+| HNSW | `github.com/townsendmerino/aikit/v2/ann` — ken consumes this same package today via the flat stores (`ann.Flat`, and the int8 variants behind `KEN_ANN`); HNSW lives alongside in the package. | Pure Go, same package ken already imports. The future swap is a constructor change (`ann.New(...)` → an HNSW equivalent) rather than a library import, gated on the trigger in §10. Flat scoring is float32-SIMD (`linalg.Dot`, near-exact — reorders only sub-1e-6 ties) and fine at repo scale. |
 | Gitignore | In-tree handwritten engine + per-directory scope stack (v0.5.0, ADR-015). `github.com/sabhiram/go-gitignore` remains a documented future swap for full pathspec edge-case parity inside the engine. | Mirrors `pathspec` behavior closely for the common subset (anchored, `**`, dir-only, negation) plus nested `.gitignore` semantics. Pure Go. |
 | File watching | `github.com/fsnotify/fsnotify` (v0.3) | Pure Go, no cgo, the OS backends are abstracted (inotify on Linux, FSEvents on macOS, ReadDirectoryChangesW on Windows). Used by Kubernetes / VS Code / Hugo. v0.3's incremental indexing (`internal/search/watch.go`, ADR-012) holds one watcher per `WatchedIndex`. |
 
@@ -156,8 +141,8 @@ Tool wire format and arg schemas are identical between modes, so agents trained 
 
 Supporting changes that landed alongside `mcp.Run`:
 - `embed.LoadFromFS(fs.FS, dir) (*StaticModel, error)` — canonical model-loading entry; `embed.Load(modelDir)` is now a deprecated wrapper.
-- `internal/chunk/markdown` — heading-aware chunker for documentation corpora (heading-bounded sections, atomic fenced-code / tables / lists, frontmatter handling, byte-fidelity preserved). Registered as `"markdown"` in the chunker registry.
-- Chunker side-effect registration moved out of `internal/search` into the binaries that want each optional chunker. `internal/search` keeps the `regex` (universal default) blank-import; `cmd/ken` and `cmd/ken-mcp` add `treesitter` + `markdown`; `cmd/ken-mcp-docs` adds only `markdown`. This is what keeps **~26 MB of binary inflation** out of the docs binary — the cost of importing `internal/chunk/treesitter` against `gotreesitter v0.18.0`: the `gotreesitter/grammars` embed.FS payload is ~19 MB on-disk for 206 `.bin` blobs, and the linked binary grows by ~26 MB once you add parser runtime + symbol overhead (darwin/arm64; measured by building `cmd/ken-mcp` with and without the blank import). Per-binary chunker selection. Per-grammar selection was *not* possible through gotreesitter v0.19.x — the embed bundle was monolithic at the source layer, per [ADR-023](internal/DECISIONS.md#adr-023-gotreesitter-grammar_subset-machinery--binary-size-reduction-outcome-v082-investigation-outcome). **As of [ADR-033](internal/DECISIONS.md#adr-033-adopt-gotreesitter-grammarsubset-slim-release-binaries-v0200-rc2) (gotreesitter v0.20.0-rc2) it is**: ken's release binaries build slim via `grammar_subset` tags, embedding only the 24 dispatched grammars (~14 MB lighter), while the library `go build` stays all-grammars.
+- `aikit/chunk/markdown` — heading-aware chunker for documentation corpora (heading-bounded sections, atomic fenced-code / tables / lists, frontmatter handling, byte-fidelity preserved). Registered as `"markdown"` in the chunker registry.
+- Chunker side-effect registration moved out of `internal/search` into the binaries that want each optional chunker. `internal/search` keeps the `regex` (universal default) blank-import; `cmd/ken` and `cmd/ken-mcp` add `treesitter` + `markdown`; `cmd/ken-mcp-docs` adds only `markdown`. This is what keeps **~26 MB of binary inflation** out of the docs binary — the cost of importing the treesitter chunker (`aikit/chunk/treesitter/v2`, its own module since ADR-034) against `gotreesitter v0.18.0` (the version measured then; go.mod now pins v0.58.0): the `gotreesitter/grammars` embed.FS payload is ~19 MB on-disk for 206 `.bin` blobs, and the linked binary grows by ~26 MB once you add parser runtime + symbol overhead (darwin/arm64; measured by building `cmd/ken-mcp` with and without the blank import). Per-binary chunker selection. Per-grammar selection was *not* possible through gotreesitter v0.19.x — the embed bundle was monolithic at the source layer, per [ADR-023](internal/DECISIONS.md#adr-023-gotreesitter-grammar_subset-machinery--binary-size-reduction-outcome-v082-investigation-outcome). **As of [ADR-033](internal/DECISIONS.md#adr-033-adopt-gotreesitter-grammarsubset-slim-release-binaries-v0200-rc2) (gotreesitter v0.20.0-rc2) it is**: ken's release binaries build slim via `grammar_subset` tags, embedding only the 24 dispatched grammars (~14 MB lighter), while the library `go build` stays all-grammars.
 
 ### Pre-built embedded indices — `mcp.Run` cold-start optimization (v0.8.3)
 
@@ -202,14 +187,14 @@ type Chunker interface {
 }
 ```
 
-**The interface was narrowed from an earlier sketch.** The `ctx context.Context` first parameter was dropped: regex chunking is synchronous and fast, nothing in Option C uses cancellation, and a context can be threaded later without breaking B/A. A filename parameter was likewise *not* added; a chunker only needs the language, and the orchestration layer stamps `Chunk.File` after `ChunkFile` routing. The registry lives in `internal/chunk/registry.go` (a `Register`/`Get` map of chunker *instances*, not factories — chunkers are stateless). `line` self-registers in `chunk`'s own `init()`; `regex` self-registers from `internal/chunk/regex` in its `init()`, blank-imported by `internal/search` — `chunk` must not import its sub-chunkers (import cycle), so registration is decoupled the `database/sql` way. `chunk.ChunkFile` does extension→language routing and falls back to the `line` chunker for any language the chosen chunker does not support.
+**The interface was narrowed from an earlier sketch.** The `ctx context.Context` first parameter was dropped: regex chunking is synchronous and fast, nothing in Option C uses cancellation, and a context can be threaded later without breaking B/A. A filename parameter was likewise *not* added; a chunker only needs the language, and the orchestration layer stamps `Chunk.File` after `ChunkFile` routing. The registry lives in `aikit/chunk/registry.go` (a `Register`/`Get` map of chunker *instances*, not factories — chunkers are stateless). `line` self-registers in `chunk`'s own `init()`; `regex` self-registers from `aikit/chunk/regex` in its `init()`, blank-imported by `internal/search` — `chunk` must not import its sub-chunkers (import cycle), so registration is decoupled the `database/sql` way. `chunk.ChunkFile` does extension→language routing and falls back to the `line` chunker for any language the chosen chunker does not support.
 
 ### Option C — Hand-rolled, per-language regex chunkers (v1 default)
 
 **Parity:** Variable, and tunable. For the top 5 languages (Python, Go, TS, Java, Rust) hand-rolled rules match function/class boundaries quite precisely because the surface syntax is regular enough. For 19 languages it becomes a maintenance pit, but v1 only needs the top 5.
 **Cost:** Pure Go, zero extra deps, fastest at runtime (regex matching on lines is faster than lexing or parsing), no binary bloat. Engineering cost is linear in language count.
 **Build path:** Generic chunker that walks lines, scoring each as a candidate chunk boundary using per-language patterns (def/func/class/impl markers, brace depth for C-likes, indent dedent for Python). When the accumulated chunk hits `chunk_size`, snap to the nearest candidate boundary. If a single definition is itself larger than `chunk_size`, fall back to line-boundary splitting within it (byte-fidelity preserved).
-**Per-language rules (as-built — see `internal/chunk/regex/<lang>.go`):**
+**Per-language rules (as-built — see `aikit/chunk/regex/<lang>.go`):**
 - **Python:** `^(async\s+)?def\s+\w+`, `^class\s+\w+`. The leading `\s*` in the original sketch was removed because the indent strategy already enforces column 0; keeping `\s*` wrongly made indented methods boundaries (it would have split classes through their methods). Decorators `^@[\w.]+` and a preceding `^#` comment block *attach* to the def below. v1 is top-level-only — methods inside a class are not boundaries (a class is kept whole, or line-split if it alone exceeds `chunk_size`). See §10 for the deferred class-body-aware mode.
 - **Go:** `^func\b`, `^type\b`, `^var\b`, `^const\b` at brace depth 0. `var f = func(){…}` / `var H = http.HandlerFunc(func(){…})` must snap on the `var` line (the closure's braces raise depth, but the `var` line itself is depth 0). Doc `//` / `/* … */` attach.
 - **TypeScript/JavaScript:** classes, `function`, `interface`, `type X =`, `enum`, `namespace`, and arrow-fn / function-expr consts: `^(export\s+)?(const|let|var)\s+\w+\s*(:[^=]+)?=\s*(async\s+)?(\([^()]*\)|\w+)\s*(:[^=]+)?=>` (the original sketch's `const \w+ = (async)?\(` matched neither `=>` nor the type-annotated `const f: T = () =>`). Class members are depth-1 boundaries (a big class splits between methods); control-flow lines (`if (…) {`) are excluded via a `skip` list. `@decorator` attaches.
@@ -230,7 +215,7 @@ type Chunker interface {
 **Parity:** Highest. Same parser, same grammars, same chunk boundaries as Chonkie.
 **Cost:** ~+20 MB binary with grammars embedded (12 MB → 32 MB for the 19 benchmark languages). Per-parse latency at cgo parity (~2 ms full parse; faster on incremental). No native deps, no extra runtime dirs.
 **Build path:** [`github.com/odvcencio/gotreesitter`](https://github.com/odvcencio/gotreesitter) — a **pure-Go reimplementation** of the tree-sitter runtime (parser, lexer, GLR, queries, cursor). Ships ~206 grammars as embedded compressed blobs in a single shared `embed.FS` (per the v0.18.0 layout audited in [ADR-023](internal/DECISIONS.md#adr-023-gotreesitter-grammar_subset-machinery--binary-size-reduction-outcome-v082-investigation-outcome)); the `grammar_blobs_external` build tag externalizes them via `GOTREESITTER_GRAMMAR_BLOB_DIR` and is available upstream but NOT used by ken's releases — it breaks ken's single-static-binary contract by requiring operators to ship grammar blobs as sidecar assets. As of gotreesitter v0.20.0-rc2 the `grammar_subset` tags select a *subset* of grammars to embed (still in-binary, contract preserved); ken's `.goreleaser.yml` uses them to build slim release binaries embedding only the 24 dispatched grammars — see [ADR-033](internal/DECISIONS.md#adr-033-adopt-gotreesitter-grammarsubset-slim-release-binaries-v0200-rc2). The library `go build` stays all-grammars.
-**Chunking algorithm:** cAST split-then-merge ([arXiv 2506.15655](https://arxiv.org/html/2506.15655)). Implemented in `internal/chunk/treesitter/cast.go`. Pass 1 walks the AST top-down: if a node's token count exceeds `chunkSize`, recurse into its children. Pass 2 greedily merges adjacent under-sized siblings to maximize density. This is the same algorithm Chonkie uses (Chonkie's `CodeChunker` is a 50-line shim that delegates to `tree-sitter-language-pack`'s Rust `process()`, which is itself a cAST implementation).
+**Chunking algorithm:** cAST split-then-merge ([arXiv 2506.15655](https://arxiv.org/html/2506.15655)). Implemented in `chunk/treesitter/cast.go` in the aikit repo (its own module, `aikit/chunk/treesitter/v2`). Pass 1 walks the AST top-down: if a node's token count exceeds `chunkSize`, recurse into its children. Pass 2 greedily merges adjacent under-sized siblings to maximize density. This is the same algorithm Chonkie uses (Chonkie's `CodeChunker` is a 50-line shim that delegates to `tree-sitter-language-pack`'s Rust `process()`, which is itself a cAST implementation).
 **Verdict:** v0.2.0's tentpole. Closes the v0.1.0 chunker-driven NDCG gap (Python tracks semble well at +0.003 but go/rust/zig diverge −0.03 to −0.05 — those are exactly the languages where regex boundary detection diverges most from an AST). Coexists with the regex chunker via the existing `--chunker=` flag; users can choose at runtime.
 
 **Pivot from WASM (recorded for future readers):** DESIGN.md v0.1.0 specified `tetratelabs/wazero` + tree-sitter's WASM core + per-language `.wasm` grammars as the path. That route required us to write the binding ourselves — the only wazero-based wrapper was `malivvan/tree-sitter` (3 stars, dormant). In May 2026 `odvcencio/gotreesitter` appeared (HN: `news.ycombinator.com/item?id=47155597`): pure-Go re-implementation of the tree-sitter runtime, embedded grammars, cgo-parity benchmarks. The "pure-Go, no cgo" constraint that motivated WASM is satisfied just as well by a direct Go port — and we skip ~1–2 weeks of wazero plumbing. The WASM rationale is preserved here so the design history is legible, but the implementation is gotreesitter.
@@ -300,7 +285,7 @@ The algorithm has three layers that match the HF `tokenizers` pipeline exactly:
 
 No post-processor — output token IDs as-is, no `[CLS]`/`[SEP]` wrapping.
 
-Implementation lives in `internal/embed/tokenize.go` with vocab loaded from `tokenizer.json` (which is JSON — `encoding/json` parses it directly, no extra deps). Three maps/slices: `addedTokens map[string]int32` (size 2) for the pre-WordPiece lookup; `addedKeys []string` sorted longest-first for the carve-out scan; `vocab map[string]int32` (size 61826) for WordPiece matching. All immutable after load and goroutine-safe.
+Implementation lives in `aikit/tokenizer/tokenize.go` with vocab loaded from `tokenizer.json` (which is JSON — `encoding/json` parses it directly, no extra deps). Three maps/slices: `addedTokens map[string]int32` (size 2) for the pre-WordPiece lookup; `addedKeys []string` sorted longest-first for the carve-out scan; `vocab map[string]int32` (size 61826) for WordPiece matching. All immutable after load and goroutine-safe.
 
 ### Risk register (tokenizer)
 
@@ -314,13 +299,13 @@ Implementation lives in `internal/embed/tokenize.go` with vocab loaded from `tok
 
 ### Corpus-scale parity harness
 
-`scripts/parity_dump.py` walks the ken repo (and a sibling `/tmp/semble` checkout when present), slices each file into ~200-char pieces, runs `transformers.AutoTokenizer` over each input, and writes `{text, normalized, pre_tokens, ids}` per line to `testdata/parity.jsonl` (gitignored). `internal/embed/parity_test.go` (build tag `parity`) streams those records, runs ken's tokenizer through the same intermediates, and classifies any drift into `normalize` / `pre_tokenize` / `wordpiece` / `other`.
+`aikit/scripts/oracle/parity_dump.py` walks the ken repo (and a sibling `/tmp/semble` checkout when present), slices each file into ~200-char pieces, runs `transformers.AutoTokenizer` over each input, and writes `{text, normalized, pre_tokens, ids}` per line to `testdata/parity.jsonl` (gitignored). `aikit/embed/parity_test.go` (build tag `parity`) streams those records, runs ken's tokenizer through the same intermediates, and classifies any drift into `normalize` / `pre_tokenize` / `wordpiece` / `other`.
 
 Run with:
 
 ```
-.venv/bin/python scripts/parity_dump.py
-go test -tags=parity ./internal/embed/ -run TestParity -v
+.venv/bin/python scripts/oracle/parity_dump.py   # inside the aikit module
+go test -tags=parity ./embed/ -run TestParity -v   # inside the aikit module
 ```
 
 **11,447 inputs, 0 drift across every category, ~1.1s.** The first pass surfaced three real tokenizer bugs the 18-case `pin_inference.py` fixture had missed; all are now fixed and the test treats any future non-zero category as a regression, not a tuning knob.
@@ -400,14 +385,17 @@ Two edge cases the Python reference exhibits and the Go port must handle:
 Hand-rolled, no dependency (decided in §1's dependency table — a library would obstruct the `mmap` zero-copy view). The format is well-defined: 8-byte little-endian uint64 N, then N bytes of JSON header (tensor name → dtype + shape + offset), then the raw tensor bytes. For ken:
 
 ```go
-// internal/embed/safetensors.go
+// aikit/safetensors/safetensors.go
 type Tensor struct {
-    DType  string    // "F32", "F64", "I64"
-    Shape  []int
-    Data   []byte    // mmap'd view into the file
+    Name  string
+    DType string // "F32", "F64", "I64", ...
+    Shape []int
+    // little-endian bytes: a slice into the owning file's mapping
 }
 
-func Load(path string) (map[string]Tensor, error) { ... }
+func OpenSafetensorsMmap(path string) (*SafetensorsFile, error)
+func OpenSafetensorsFromFS(fsys fs.FS, name string) (*SafetensorsFile, error)
+func (f *SafetensorsFile) Tensor(name string) (Tensor, error)
 ```
 
 `mmap` the file once; each tensor becomes a `[]byte` slice into the mapped region. `embeddings` gets unsafe-cast to `[]float32`, `mapping` to `[]int64`, `weights` to `[]float64`. No allocation, no copy. Shared across all embedder goroutines because read-only.
@@ -621,7 +609,7 @@ RE2 has no look-around: `(?<=\s)` becomes `(?:^|\s)` under `(?m)`; semble's `_CA
 
 ## 8. MCP server
 
-`cmd/ken-mcp` is a drop-in replacement for semble's MCP server. The two semble-compatible tools (`search`, `find_related`) keep arg shapes ported verbatim from `/tmp/semble/src/semble/mcp.py` and the same wire format (a formatted markdown string via `_format_results`), so agents already trained against semble work unchanged. ken adds eight more — the structural tools (`definition`, `references`, `callers`, `outline`, `symbols`), `status`, `recently_changed`, and `reindex_db` — for ten total (`mcp.Run` embedded-corpus builds expose the `search`/`find_related`/`status` subset).
+`cmd/ken-mcp` is a drop-in replacement for semble's MCP server. The two semble-compatible tools (`search`, `find_related`) keep arg shapes ported verbatim from `/tmp/semble/src/semble/mcp.py` and the same wire format (a formatted markdown string via `_format_results`), so agents already trained against semble work unchanged. ken adds more — the structural tools (`definition`, `references`, `callers`, `tests_for`, `text_refs`, `outline`, `symbols`), `status`, `recently_changed`, `reindex_db` (registered only when a database is configured) and the opt-in type-resolved `go_*`, `ts_*` and `py_*` tools (the live list is in `mcp/server.go` and `mcp/{go,ts,py,rename}_tools.go`). `mcp.Run` embedded-corpus builds expose the `search`/`find_related`/`status` subset (plus `reindex_db` with a database). 
 
 ### Hard rule — stdout/stderr contract
 
@@ -631,7 +619,7 @@ stdin and stdout **are** the JSON-RPC channel. ANY write to stdout outside of th
 
 | Tool | Args | Returns |
 |---|---|---|
-| `search` | `query` (string, required), `repo` (string, optional), `mode` (`hybrid` \| `semantic` \| `bm25`, default `hybrid`), `top_k` (int, default **5**) | Markdown string: header + numbered `## N. file:line-line  [score=X.XXX]` fenced blocks |
+| `search` | `query` (string, required), `repo` (string, optional), `mode` (`hybrid` \| `semantic` \| `bm25`, default `hybrid`), `top_k` (int, default **5**); later versions add `queries` (batch), path filters, `output`, and others (see `mcp/types.go`) | Markdown string: header + numbered `## N. file:line-line  [score=X.XXX]` fenced blocks |
 | `find_related` | `file_path` (string, required), `line` (int, 1-indexed, required), `repo` (string, optional), `top_k` (int, default **5**) | Same markdown shape |
 
 Defaults match semble exactly (`top_k=5`, not 10; both tools have an optional `repo`). Validation errors are returned as TEXT, not MCP-protocol errors, so an agent passing a typo doesn't get disconnected.
@@ -650,10 +638,11 @@ http(s) URLs shallow-clone via `go-git` to `$TMPDIR/ken-mcp/<sha256-prefix>-<ran
 
 - `KEN_MCP_DEFAULT_REPO` — optional pre-indexed source; tools may then be called without `repo`.
 - `KEN_MCP_MODE` — `bm25`/`semantic`/`hybrid` (default `hybrid`). Serves `bm25` while the model is missing; auto-fetched on first run by default (`KEN_MCP_AUTO_FETCH`, ADR-037), downgrade-and-warn when that's off.
-- `KEN_MCP_MODEL_DIR` — Model2Vec snapshot dir (must contain `model.safetensors`). Empty ⇒ `bm25`-only.
-- `KEN_MCP_CHUNKER` — `regex`/`treesitter`/`line` (default `regex`).
+- `KEN_MCP_MODEL_DIR` — Model2Vec snapshot dir (must contain `model.safetensors`). Unset ⇒ `~/.ken/model` (where `ken download-model` writes); with no model there, `bm25` is served until the auto-fetch lands.
+- `KEN_MCP_CHUNKER` — `regex`/`treesitter`/`line`/`markdown` (default `regex`).
 - `KEN_MCP_CACHE_SIZE` — LRU bound (default 16).
 - `KEN_MCP_LOG_LEVEL` — `debug`/`info`/`warn`/`error` (default `warn`); all logs go to stderr.
+- Many more (transport/auth, snapshot, embed cache, rerank `KEN_MCP_RERANK*`, DB `KEN_DB_*`, limits) are added since v1; the README's environment-variable tables are the maintained list.
 
 ### Install snippets
 
@@ -691,7 +680,7 @@ command = "/absolute/path/to/ken-mcp"
 
 Consolidated deferred items. Each entry: the item, then the trigger that would unblock or motivate it. Items without triggers calcify into permanent TODOs.
 
-- **Python class-body-aware chunking.** v1 is top-level-only; large Django models, SQLAlchemy declarative bases, and ML wrapper classes will line-split through their methods rather than split at method boundaries. Tracked as `TODO(stage4-risk)` in `internal/chunk/regex/python.go`. **Trigger:** Python NDCG measurably below other languages on a real corpus. **Status (v0.1.0):** not triggered — Python NDCG@10 hybrid is 0.869 (semble 0.867, +0.002); Python is in fact the best-tracking supported language.
+- **Python class-body-aware chunking.** v1 is top-level-only; large Django models, SQLAlchemy declarative bases, and ML wrapper classes will line-split through their methods rather than split at method boundaries. Tracked as `TODO(stage4-risk)` in `aikit/chunk/regex/python.go`. **Trigger:** Python NDCG measurably below other languages on a real corpus. **Status (v0.1.0):** not triggered — Python NDCG@10 hybrid is 0.869 (semble 0.867, +0.002); Python is in fact the best-tracking supported language.
 - **Chroma chunker (Option B).** ~200-language coverage via heuristic Keyword detection. **Trigger:** users with polyglot repos where the regex chunker doesn't cover a needed language.
 - **Tree-sitter chunker (Option A).** **Status (v0.2.0): landed via [`gotreesitter`](https://github.com/odvcencio/gotreesitter), shipping as opt-in (`--chunker=treesitter` / `KEN_MCP_CHUNKER=treesitter`); default stays `regex`.** Measured hybrid NDCG: 0.838 (Δ −0.004 vs the regex baseline 0.842 — within noise). Per-language wins: kotlin +0.011, zig +0.013, typescript +0.009, java +0.006, php +0.005. Losses: python −0.009, c −0.017, rust −0.013, lua −0.022. Most languages within ±0.005. The chunker pivot (originally WASM/wazero) is recorded in ADR-010; the default-stays-regex decision is ADR-011. Both grammars have known issues skipped via `kenToTreeSitter`:
   - **C# grammar** — **RE-PARKED 2026-08-24 on gotreesitter `v0.51.0`** for a *second, unrelated* defect in the same grammar. Parsing a collection initializer built from `{ typeof(T), X.Instance }` entries costs time that grows explosively with the entry count: MessagePack's `BuiltinResolver.cs` (11 KB, 211 lines of **valid** C#) takes **250 s** and still returns `root=ERROR`; six files in that one repo exceed 30 s, with a 58-file tail over 1 s. Reproduced against raw gotreesitter with no ken code in the path, so it is the grammar rather than `extractCsharp`. Filed upstream as [odvcencio/gotreesitter#972](https://github.com/odvcencio/gotreesitter/issues/972). A synthetic `Dictionary<Type, object>` initializer reproduces the scaling — parse time doubles roughly every 8 entries — though it plateaus around 8.8 s, so the real file's cost is not fully explained by entry count alone. **This is not the v0.20.x OOM:** RSS stays flat (~400 MB) while a core spins, so neither the old memory symptom nor the 64 KiB size guard (the file is 11 KB) catches it. Impact was user-facing — `ken index` over a directory containing such a file appeared to hang (6 files × ~4 min each); `ken-mcp` was never exposed because it sets a 500 ms parse budget. **Mitigation:** `.cs` is removed from `kenLangToTSLang` (deterministic, and matching the standing precedent for the bash grammar) rather than given a wall-clock timeout, which would make enrichment load-dependent and trade a hang for the reproducibility bug ADR-040 closed. `extractCsharp` stays registered and tested (`TestBuild_CsharpBasics` drives it directly), so re-enabling is one line; `TestCsharpIsParkedFromTheLangMap` fails loudly if that line returns before upstream is fixed. Prior history below.
@@ -705,7 +694,7 @@ Consolidated deferred items. Each entry: the item, then the trigger that would u
 - **Persistent on-disk index cache — SHIPPED in v1.3.0 ([ADR-039](internal/DECISIONS.md#adr-039-persistent-index-snapshot--reconcile-on-boot-cold-start-m1)).** `ken-mcp` persists the built index to `<repo>/.ken/snapshot.{bin,manifest}` and, on restart, loads + drift-scans (config-key ⊕ per-file mtime/size) instead of rebuilding when the corpus is unchanged across processes, reconciling only changed files otherwise (`engine/snapshot.go` as of ADR-046; `KEN_MCP_SNAPSHOT`, default on; any missing/corrupt/mismatched/drifted state falls back to a live build). Distinct from incremental indexing below — this skips a rebuild *across* processes; incremental indexing handles in-process file-level deltas. (Serve-before-warm opt-in modes — `KEN_MCP_STAGED` / `KEN_MCP_LAZY_ENRICH` / `KEN_MCP_EMBED_CACHE` — layer on top.)
 - **Incremental indexing — landed in v0.3 via fsnotify + atomic snapshot swap.** `internal/search/watch.go` wraps an `*Index` in a `WatchedIndex` whose `atomic.Pointer[Index]` is published anew every 2 seconds of edit activity. Readers do one atomic load per Search/FindRelated/ResolveChunk call; writers build a new snapshot off to the side. No reader-side lock; in-flight queries see consistent snapshots. ken-mcp watches always; `ken index --watch` is the default (`--no-watch` is the v0.2-compatible opt-out). Tombstone-then-compact: deleted files leave their chunks in the slice with `Tombstoned=true` and query paths skip them, then they are **compacted out on every flush** (`WatchedIndex.compactCorpus`, unconditional — ADR-012), so memory no longer grows monotonically with cumulative edit volume. **The v0.3.x compaction trigger is resolved.** **Bonus opportunity (still deferred):** `gotreesitter` supports incremental reparsing (~666 ns vs ~2 ms), but the treesitter chunker still discards the parse tree per file. Keeping the tree around would let us reparse only changed byte ranges — orthogonal to v0.3's incremental indexing, would land as v0.3.x optimization. See [`DECISIONS.md` ADR-012](internal/DECISIONS.md#adr-012-incremental-indexing-via-fsnotify--atomic-snapshot-swap) for the full design.
 - **Private-repo auth in ken-mcp.** Out of scope for v1 (semble matches). **Trigger:** a user explicitly asks for it; pick an auth model (PAT env? `gh auth` shell-out?) and the corresponding test surface.
-- **Function-level resolved call graph + transitive `impact` tool.** Today's `callers(symbol)` returns the FILES containing a call to *some* symbol of that name; the corpus-wide reverse index is name-resolved, not function-resolved. The deferred upgrade resolves each call site to the specific calling function/method, ranks edges by confidence, and adds a bounded transitive-traversal tool (`impact(symbol, depth)` — "what could break if I change this"). **Phase 0 (substrate) shipped 2026-06-03** — span fields on `FuncDef`/`ClassDef`, per-call-site `CallRef` records with `Callee` / `Receiver` / `Line` / `EnclosingSymbol` attribution, `CalleeNames()` accessor preserving Arm B byte-identity. Phases 1, 2, 4 (resolution + dependency edges + `impact` tool) are bundled behind a `KEN_STRUCTURAL_GRAPH=on` opt-in flag pending user-signal evidence; Phase 3 (type/heritage resolution) is hard-deferred. Full plan + per-phase performance budgets + the validation-harness scope + the silent-wrong-answer watch-mode risk + the Plan-agent independent review are in [`docs/internal/structural-call-graph-plan.md`](internal/structural-call-graph-plan.md). **Trigger to ship Phases 1+4:** MCP log evidence that the agent's current 2-step `callers` → `outline` → re-query pattern is in practice 3+ steps in a measurable fraction of `callers` invocations (rule of thumb: >30%). One week of `ken-mcp` logs settles the question.
+- **Function-level resolved call graph + transitive `impact` tool.** Today's `callers(symbol)` returns the FILES containing a call to *some* symbol of that name; the corpus-wide reverse index is name-resolved, not function-resolved. The deferred upgrade resolves each call site to the specific calling function/method, ranks edges by confidence, and adds a bounded transitive-traversal tool (`impact(symbol, depth)` — "what could break if I change this"). **Phase 0 (substrate) shipped 2026-06-03** — span fields on `FuncDef`/`ClassDef`, per-call-site `CallRef` records with `Callee` / `Receiver` / `Line` / `EnclosingSymbol` attribution, `CalleeNames()` accessor preserving Arm B byte-identity. Phases 1, 2, 4 (resolution + dependency edges + `impact` tool) are not built, pending user-signal evidence; Phase 3 (type/heritage resolution) is hard-deferred. Full plan + per-phase performance budgets + the validation-harness scope + the silent-wrong-answer watch-mode risk + the Plan-agent independent review are in [`docs/internal/structural-call-graph-plan.md`](internal/structural-call-graph-plan.md). **Trigger to ship Phases 1+4:** MCP log evidence that the agent's current 2-step `callers` → `outline` → re-query pattern is in practice 3+ steps in a measurable fraction of `callers` invocations (rule of thumb: >30%). One week of `ken-mcp` logs settles the question.
 1- **Pure-Go Generation (Stage 6).** Adding a small generative model for query refinement or summarization. **Trigger:** Adoption of a Stage-5 reranker creates a need for higher-level query understanding.
   - *Option A:* `wazero` + Wasm-compiled inference engine (llama.wasm).
   - *Option B:* `Hugot` pure-Go backend for ONNX.

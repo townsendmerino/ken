@@ -7,7 +7,7 @@ ken is code search built for coding agents: a pure-Go, single-binary engine that
 [![CI](https://github.com/townsendmerino/ken/actions/workflows/ci.yml/badge.svg)](https://github.com/townsendmerino/ken/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/townsendmerino/ken.svg)](https://pkg.go.dev/github.com/townsendmerino/ken)
-![Go 1.26+](https://img.shields.io/badge/go-1.26%2B-blue)
+![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-blue)
 
 ken is a Go port of [semble](https://github.com/MinishLab/semble): BM25 lexical + Model2Vec semantic embeddings + RRF fusion + a code-aware reranker, with the retrieval algorithm ported **verbatim** from semble's `search.py` + `ranking/*.py`.
 
@@ -45,7 +45,7 @@ scoop install ken
 Or with Go:
 
 ```bash
-# Install both binaries (Go 1.26+).
+# Install both binaries (Go 1.27+).
 go install github.com/townsendmerino/ken/cmd/ken@latest
 go install github.com/townsendmerino/ken/cmd/ken-mcp@latest
 
@@ -244,7 +244,7 @@ The retrieval algorithm is a verbatim port of semble's `search.py` + `ranking/*.
 | Language / distribution | Python · `uvx` / `pip` | Go · single static binary |
 | Cold start | ~500 ms (interpreter + numpy + model) | ~10–20 ms `ken search` over a tiny index |
 | Retrieval algorithm | reference implementation | verbatim port (constants + pipeline order from `search.py` + `ranking/*.py`) |
-| NDCG@10 on semble's benchmark | 0.854 | **0.842 hybrid** (gap 0.012, full 63 repos × 1,251 queries) |
+| NDCG@10 on semble's benchmark | 0.854 | **0.844 hybrid** (gap 0.010, full 63 repos × 1,251 queries; 0.8436 at the 2026-11-10 repeatable run) |
 | Recall@10 on agent queries | (not measured) | **~0.97 hybrid** (0.970 NL / 0.995 symbol); BM25-only fallback ~0.84 |
 | Tokens to recall@10 | (not measured) | **~46× fewer than grep+Read** on NL queries (4,120 vs 189,773 median, hybrid) |
 | MCP server | yes | yes — drop-in (same schemas + wire format) |
@@ -269,10 +269,10 @@ The crowded part of this category splits on one axis: **what you have to run.** 
 | Recall / NDCG | **0.970 NL recall@10 · 0.844 NDCG@10**, with a reproduction harness | not published | not published |
 | Token savings | **~46× vs grep+Read**, measured + reproducible | not published | vendor-claimed −39% vs a baseline |
 | Speed | index ~1.6 s / 13 k chunks; hybrid search p50 ~1.5 ms (measured) | vendor: "10 k files in seconds, ms queries" | depends on the vector DB + network |
-| Languages (structural) | 13 (tree-sitter) | 10 | chunk-level, language-agnostic |
+| Languages (structural) | 16 (tree-sitter; 14 extractors) | 10 | chunk-level, language-agnostic |
 | License | MIT | MIT | MIT |
 
-Two honest caveats. **First**, ken's numbers ship with reproduction commands ([docs/BENCH.md](docs/BENCH.md)); the cells marked "not published" mean we found no standard-benchmark figure to cite and have not independently benchmarked the others' speed — architecture, dependencies, and license are the verifiable axes (as of June 2026). **Second**, the tools optimize for different things — grepai adds call-graph tracing; claude-context leans on a managed vector DB for scale-out. ken's specific claim is **near-grep recall at ~1–2 orders of magnitude fewer tokens, from one binary with no external services, every number reproducible.**
+Two caveats. **First**, ken's numbers ship with reproduction commands ([docs/BENCH.md](docs/BENCH.md)); the cells marked "not published" mean we found no standard-benchmark figure to cite and have not independently benchmarked the others' speed — architecture, dependencies, and license are the verifiable axes (as of June 2026). **Second**, the tools optimize for different things — grepai adds call-graph tracing; claude-context leans on a managed vector DB for scale-out. ken's specific claim is **near-grep recall at ~1–2 orders of magnitude fewer tokens, from one binary with no external services, every number reproducible.**
 
 ## Choosing a chunker
 
@@ -288,11 +288,11 @@ Full guide — the canonical pattern, prebuilt indices for fast cold start, the 
 
 ## Roadmap
 
-The risk register with explicit triggers is in [docs/DESIGN.md §10](docs/DESIGN.md#10-risk-register); the living 1.0-readiness tracker is [docs/internal/road-to-1.0.md](docs/internal/road-to-1.0.md). Retrieval is treated as closed for 1.0 (the relevance curve is flat); remaining work is polish + onboarding (getting fresh installs onto the hybrid path) + distribution.
+The risk register with explicit triggers is in [docs/DESIGN.md §10](docs/DESIGN.md#10-risk-register); the living 1.0-readiness tracker is [docs/internal/road-to-1.0.md](docs/internal/road-to-1.0.md). Retrieval is treated as closed for 1.0 (the relevance curve is flat; a ranking change needs its own gate under ADR-050); remaining work is polish + onboarding (getting fresh installs onto the hybrid path) + distribution.
 
 ## How this was built
 
-ken is a port. The retrieval algorithm is verbatim from [MinishLab/semble](https://github.com/MinishLab/semble) (Python); the Go implementation was written by Claude under fixed constraints: pure Go / no cgo, algorithm constants ported verbatim and never tuned, **original source wins whenever Claude's reconstruction diverges from semble's live code**. That last rule caught five material errors during the rerank-pipeline port — each a confident-sounding hallucination that was wrong when checked against the Python source. The discipline of always checking, the verbatim-port rule, and the 11k-input tokenizer parity harness (which surfaced three bugs an 18-case spot-check missed) are human-supplied. Every architectural decision is recorded in [docs/internal/DECISIONS.md](docs/internal/DECISIONS.md).
+ken is a port. The retrieval algorithm is verbatim from [MinishLab/semble](https://github.com/MinishLab/semble) (Python); the Go implementation was written by Claude under fixed constraints: pure Go / no cgo, algorithm constants ported verbatim and not tuned (ADR-050 now allows a measured, one-at-a-time divergence; none has shipped), **original source wins whenever Claude's reconstruction diverges from semble's live code**. That last rule caught five material errors during the rerank-pipeline port — each a confident-sounding hallucination that was wrong when checked against the Python source. The discipline of always checking, the verbatim-port rule, and the 11k-input tokenizer parity harness (which surfaced three bugs an 18-case spot-check missed) are human-supplied. Every architectural decision is recorded in [docs/internal/DECISIONS.md](docs/internal/DECISIONS.md).
 
 ## Acknowledgments
 

@@ -8,7 +8,7 @@ the quick on-ramp.
 
 ## Setup
 
-ken targets the Go toolchain pinned in [`go.mod`](go.mod) (1.26.x). With
+ken targets the Go toolchain pinned in [`go.mod`](go.mod) (1.27.x). With
 the default `GOTOOLCHAIN=auto`, an older system Go auto-downloads it.
 
 ```bash
@@ -53,23 +53,22 @@ Two project-specific disciplines worth knowing up front:
 structural tools) on its own goroutine, so anything on the search path runs
 concurrently. **A package-level `var` that is written at runtime needs a
 guard from day one** — a lazy memoization cache at package scope is the easy
-trap (it once shipped a real `-race` bug in `defPatternCache`).
+trap (it once shipped a real `-race` bug in `defPatternCache`, since removed).
 
 Convention: tag package-level shared state with a `// concurrency:` line so
 the next reader (and reviewer) sees the contract immediately:
 
 - **Mutated at runtime** → `// concurrency: guarded by <mutex>` (or use a
-  `sync.Map`). Canonical examples: `defPatternCache` (RWMutex,
-  `internal/search/rerank.go`) and `parserPools` (sync.Map,
+  `sync.Map`). Canonical example: `parserPools` (sync.Map,
   `internal/structural/index.go`).
 - **Read-only after init** → `// concurrency: read-only after init` — safe
   for concurrent reads, but it documents that adding a runtime write would
-  introduce a race.
+  introduce a race (e.g. `stopwords` in `internal/search/rerank.go`).
 
 When you add concurrency-relevant state, add a `-race` regression test that
 actually drives the contended path (a shared input often won't — see
-`TestDefPatternCache_ConcurrentDistinctSymbols_NoRace` for why distinct
-inputs matter).
+`TestChunkDefinesSymbol_ConcurrentDistinctSymbols_NoRace` in
+`internal/search/rerank_race_test.go` for why distinct inputs matter).
 
 ## Where things go
 

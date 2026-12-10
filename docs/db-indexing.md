@@ -100,6 +100,7 @@ Rows are ordered by the first PK column (fallback `ORDER BY 1` for tables withou
 - DSN invalid → stderr warn, FS-only.
 - `KEN_MCP_DEFAULT_REPO` unset or http(s) URL → stderr warn, Tier 2 stays off.
 - Initial connect / introspection fails → stderr warn, Tier 2 stays off but FS-only server keeps running.
+- Initial introspection is bounded by `KEN_DB_STARTUP_TIMEOUT` (a Go duration, default `30s`), so an unreachable database cannot hold up startup; on timeout it is the same as a failed connect.
 - Periodic tick fails → stderr warn, skip tick, retry next interval.
 - SIGHUP refresh fails → stderr warn, previous chunks remain in the snapshot.
 
@@ -181,7 +182,7 @@ Agents can refresh ken's view of the database schema on demand by calling the `r
 > **User:** "I just ran migration 042 that adds the `email_verified` column to `users`. Does the schema reflect that?"
 > **Agent:** *(calls `reindex_db`)* → *(calls `search "users table"`)* → returns the post-migration schema.
 
-**Always available** when `KEN_DB_DSN` is set; no env var to enable. When no DB is configured, the tool is not registered at all (the agent's `tools/list` shows only `search` and `find_related`).
+**Always available** when `KEN_DB_DSN` is set; no env var to enable. When no DB is configured, the tool is not registered at all (it is absent from the agent's `tools/list`).
 
 **Engine-agnostic.** Works for Postgres, MySQL, and SQLite — the tool is a thin wrapper around the same `Refresher` that drives `KEN_DB_REINDEX_INTERVAL`, SIGHUP, and (Postgres) LISTEN/NOTIFY.
 

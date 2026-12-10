@@ -5,10 +5,12 @@ tools (`definition` / `references` / `callers` / `outline` /
 `symbols`) to cover a new programming language. Aimed at
 contributors comfortable writing Go.
 
-At the time of writing, ken's structural index covers thirteen
-languages: Python, Go, TypeScript, JavaScript, Java, Rust, C,
-C++, C#, PHP, Ruby, Kotlin, Dart. Adding a fourteenth is well-paved.
-(Swift is the one parked extractor — see swift-parse-root-cause.md.)
+At the time of writing, ken's structural index covers sixteen
+languages from fourteen extractors (`internal/structural/extract_*.go`; the C++
+extractor also handles C, the TypeScript one JavaScript): Python, Go,
+TypeScript, JavaScript, Java, Rust, C, C++, C#, PHP, Ruby, Kotlin, Dart, Swift,
+Scala, Elixir. Adding another is well-paved. (Swift was parked and has since
+been un-parked — see swift-parse-root-cause.md.)
 
 ## The shape
 
@@ -303,9 +305,9 @@ golangci-lint run ./...
 
 Update [`CLAUDE.md`](../../CLAUDE.md)'s structural-extractor
 language list if your contribution adds another language
-(the current list is "thirteen languages: Python · Go · TypeScript
+(the current list is "sixteen languages: Python · Go · TypeScript
 · JavaScript · Java · Rust · C · C++ · C# · PHP · Ruby · Kotlin ·
-Dart").
+Dart · Swift · Scala · Elixir").
 
 **Cross-repo wiring (post-ADR-034).** The structural extractor
 lives in ken (`internal/structural`), but the tree-sitter *chunker*

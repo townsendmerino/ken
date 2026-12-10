@@ -109,7 +109,7 @@ is satisfied.
 ## Recommendation
 
 Ship `callers(name)` as an MCP tool returning the list of files that
-contain a call to `name`. Description should be honest about the
+contain a call to `name`. Description should be candid about the
 granularity:
 
 > Returns files that contain a call to the given name (file-level

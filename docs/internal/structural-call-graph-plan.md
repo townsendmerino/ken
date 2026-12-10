@@ -46,7 +46,7 @@ but blows the cold-start or memory budget is not done.
   borrow checker, or a full name-resolution/scope engine per language. The
   target is *tree-sitter-grade-plus*: heuristic resolution with explicit,
   surfaced confidence — the same relevance-over-completeness posture ken
-  already takes for retrieval, applied to graph edges. Honest in both
+  already takes for retrieval, applied to graph edges. Candid in both
   directions: an edge ken isn't sure about is labeled, not dropped and not
   faked.
 - **A second storage engine.** The graph lives in process memory inside the
@@ -405,7 +405,7 @@ query latency unchanged (atomic-snapshot invariant from ADR-012 preserved);
 
 1. **Phase 0** — unblocks everything; ship across all 10 languages.
    Trigger: now. **Status: SHIPPED.**
-2. **Phases 1 + 4 BUNDLED behind `KEN_STRUCTURAL_GRAPH=on`** — function-level
+2. **Phases 1 + 4 BUNDLED behind one opt-in flag** (planned as `KEN_STRUCTURAL_GRAPH=on`; never implemented) — function-level
    call resolution + transitive impact traversal, shipped as one opt-in
    unit so users get the headline capability (`impact(symbol)` blast-radius)
    on the same flag flip that upgrades `callers` to function-level. Phase 1
@@ -493,7 +493,7 @@ under-budgeted:
 
 This plan is deliberately *not* an attempt to out-resolve a compiler. It
 extends ken's existing posture — fast, pure-Go, no-LSP, relevance-over-
-completeness, honest about confidence — from retrieval into structure. The
+completeness, candid about confidence — from retrieval into structure. The
 landing spot is Phases 0–2 + 4 (function-level edges, dependency edges,
 transitive impact) on by default, with Phase 3 type resolution as an opt-in
 sharpening. That captures the large majority of a graph-native tool's

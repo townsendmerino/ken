@@ -140,7 +140,7 @@ M-series):
 
 If your `structural.Build` is significantly outside that range
 for the language mix you're indexing, [ADR-036 M4 (parallel
-structural.Build)](internal/DECISIONS.md#adr-036) may not be active —
+structural.Build)](internal/DECISIONS.md#adr-036-close-the-startup--query-latency-perf-campaign) may not be active —
 check that ken-mcp is reporting `runtime.NumCPU()` workers, not 1.
 
 ## Query latency
@@ -341,7 +341,7 @@ on a known corpus and compare to the M0 baseline in
 If none of the red flags fire but ken still feels slow on your
 specific corpus, the next step is to run `scripts/perf_collect.sh
 medium` per [PERF.md](internal/PERF.md) and benchstat against a stored
-baseline. The PERF.md harness is the right tool for honest
+baseline. The PERF.md harness is the right tool for careful
 investigation; this doc is the rule-of-thumb layer above it.
 
 ## How to check ken on your corpus
@@ -396,7 +396,7 @@ References:
 - [PERF.md](internal/PERF.md) — measurement methodology, harness, workloads
 - [BENCH.md](BENCH.md) — NDCG / quality methodology (companion to PERF.md)
 - [DECISIONS.md ADR-026 → ADR-031](internal/DECISIONS.md) — the v0.8.x perf campaign trail
-- [DECISIONS.md ADR-036](internal/DECISIONS.md#adr-036) — startup + query latency campaign close (M2 + M4)
+- [DECISIONS.md ADR-036](internal/DECISIONS.md#adr-036-close-the-startup--query-latency-perf-campaign) — startup + query latency campaign close (M2 + M4)
 - [`internal/results/perf-startup-m0-baselines.md`](internal/results/perf-startup-m0-baselines.md) — M0 cold-start baselines
 - [`internal/search/neural_rerank_bench_test.go`](../internal/search/neural_rerank_bench_test.go) — neural rerank bench (cold vs warm-cache)
 - [`scripts/perf_startup_m0.go`](../scripts/perf_startup_m0.go) — quick health-check harness
