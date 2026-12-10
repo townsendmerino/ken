@@ -74,6 +74,11 @@ type SnapshotManifest struct {
 	Files     []FileStamp
 }
 
+// embedderRevision names the embedding behaviour behind persisted vectors, which
+// the model files cannot show. Bump it when the same text and model give a
+// different vector. 2: unknown tokens are no longer pooled (aikit v2.2.0).
+const embedderRevision = "2"
+
 // SnapshotConfigKey builds the invalidation key stamped into the manifest.
 // A snapshot is only trusted when the current key matches the stored one.
 //
@@ -111,6 +116,7 @@ func SnapshotConfigKey(mode Mode, chunker, modelFingerprint string, enrich, lazy
 	// not be accepted.
 	return strings.Join([]string{
 		"v3",
+		"embed=" + embedderRevision,
 		"mode=" + strconv.Itoa(int(mode)),
 		"chunker=" + chunker,
 		"model=" + modelFingerprint,
@@ -143,7 +149,7 @@ func ModelFingerprint(m *embed.StaticModel, modelDir string) string {
 // directory WITHOUT loading the model — the safetensors size + mtime. Used to
 // scope the M3 embed cache in the ken-mcp builder, which doesn't have the
 // loaded *StaticModel in hand at cache-open time. A model swap changes the file
-// (hence the scope), invalidating the cache. "bm25" when no model dir.
+// (hence the scope), invalidating the cache, as does a new embedderRevision. "bm25" when no model dir.
 func ModelFingerprintFromDir(modelDir string) string {
 	if modelDir == "" {
 		return "bm25"
@@ -152,7 +158,7 @@ func ModelFingerprintFromDir(modelDir string) string {
 	if err != nil {
 		return "unknown"
 	}
-	return fmt.Sprintf("bytes=%d,mtime=%d", fi.Size(), fi.ModTime().UnixNano())
+	return fmt.Sprintf("embed=%s,bytes=%d,mtime=%d", embedderRevision, fi.Size(), fi.ModTime().UnixNano())
 }
 
 // BuildFileStamps stats each file (relative to fsys) and returns the stamps

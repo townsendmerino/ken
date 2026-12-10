@@ -17,6 +17,10 @@ pre-built binaries.
 
 ### Changed
 
+- **aikit v2.2.0.** Unknown tokens are no longer pooled into an embedding, as Model2Vec itself drops them, so text with
+  characters the model's vocabulary lacks (emoji, for one) gets a different vector. Snapshots and the embed cache from
+  an earlier build are rebuilt on first use. A prebuilt index keeps its old vectors until you run `build-index` again.
+
 - **Docs audit.** README, ARCHITECTURE, USERS, DEVELOPERS, DESIGN, BENCH and PERF-expectations now match the code: the Go 1.27 floor, the aikit v2 layout (DESIGN §1 shows the current ken and aikit trees), the typed-tier packages in the import graph, tool arguments and env vars that were missing (`KEN_MODEL_DIR`, `KEN_RERANK_MODEL_DIR`, `KEN_RERANK_CACHE`, `KEN_USAGE_STATS_PATH`, `KEN_DB_STARTUP_TIMEOUT`), sixteen structural languages from fourteen extractors, and dead links. The never-implemented `KEN_STRUCTURAL_GRAPH` flag is no longer described as live.
 - **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
 
