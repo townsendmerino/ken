@@ -17,6 +17,8 @@ pre-built binaries.
 
 ### Changed
 
+- **Built with Go 1.27.5** (was 1.27.4). The `go` directive in `go.mod` is the pin.
+
 - **aikit v2.2.0.** Unknown tokens are no longer pooled into an embedding, as Model2Vec itself drops them, so text with
   characters the model's vocabulary lacks (emoji, for one) gets a different vector. Snapshots and the embed cache from
   an earlier build are rebuilt on first use. A prebuilt index keeps its old vectors until you run `build-index` again.
