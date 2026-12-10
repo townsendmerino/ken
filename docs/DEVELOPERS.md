@@ -369,7 +369,7 @@ external code — they may break without ADR.
 ken consumes aikit (
 [github.com/townsendmerino/aikit](https://github.com/townsendmerino/aikit))
 as a separate module — `require github.com/townsendmerino/aikit/v2`
-+ `aikit/chunk/treesitter/v2` in [go.mod](../go.mod) (both at v2.0.0 as
++ `aikit/chunk/treesitter/v2` in [go.mod](../go.mod) (v2.2.0 and v2.0.0 as
 of this writing; the import paths carry the `/v2`). **aikit is past 1.0**, so its hard-tier algorithm packages (`topk`,
 `ann`, `bm25`, `embed`, `encoder`, `fuse`, `chunk` + subpackages) are
 1.0-committed — ken 1.0's own stability promise composes cleanly on top
