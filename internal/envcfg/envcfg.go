@@ -19,6 +19,7 @@
 package envcfg
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"strconv"
@@ -121,15 +122,39 @@ func EnvBool(name string, fallback bool, l *mcplog.Logger) bool {
 	if raw == "" {
 		return fallback
 	}
-	switch strings.ToLower(raw) {
-	case "1", "true", "yes", "y", "on":
-		return true
-	case "0", "false", "no", "n", "off":
-		return false
+	if v, ok := parseBool(raw); ok {
+		return v
 	}
 	l.Logf(mcplog.LogWarn, "invalid %s=%q: expected boolean (1/true/yes/on or 0/false/no/off) — using default %v",
 		name, raw, fallback)
 	return fallback
+}
+
+// parseBool reads the spellings EnvBool accepts, case-insensitively.
+func parseBool(raw string) (value, ok bool) {
+	switch strings.ToLower(raw) {
+	case "1", "true", "yes", "y", "on":
+		return true, true
+	case "0", "false", "no", "n", "off":
+		return false, true
+	}
+	return false, false
+}
+
+// UsageStatsDisabled reports KEN_NO_USAGE_STATS for the ken CLI, read the
+// way ken-mcp reads it (EnvBool): 1/true/yes/on turn the token-savings log
+// off, 0/false/no/off or unset leave it on, and anything else warns on
+// stderr and leaves it on.
+func UsageStatsDisabled() bool {
+	raw := strings.TrimSpace(os.Getenv("KEN_NO_USAGE_STATS"))
+	if raw == "" {
+		return false
+	}
+	if v, ok := parseBool(raw); ok {
+		return v
+	}
+	fmt.Fprintf(os.Stderr, "ken: invalid KEN_NO_USAGE_STATS=%q: expected boolean (1/true/yes/on or 0/false/no/off) — usage stats stay on\n", raw)
+	return false
 }
 
 // EnvDuration parses a Go time.Duration env var (e.g. "5m", "1h30m").

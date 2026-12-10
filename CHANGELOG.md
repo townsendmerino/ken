@@ -17,10 +17,12 @@ pre-built binaries.
 
 ### Changed
 
+- **Docs audit.** README, ARCHITECTURE, USERS, DEVELOPERS, DESIGN, BENCH and PERF-expectations now match the code: the Go 1.27 floor, the aikit v2 layout (DESIGN §1 shows the current ken and aikit trees), the typed-tier packages in the import graph, tool arguments and env vars that were missing (`KEN_MODEL_DIR`, `KEN_RERANK_MODEL_DIR`, `KEN_RERANK_CACHE`, `KEN_USAGE_STATS_PATH`, `KEN_DB_STARTUP_TIMEOUT`), sixteen structural languages from fourteen extractors, and dead links. The never-implemented `KEN_STRUCTURAL_GRAPH` flag is no longer described as live.
 - **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
 
 ### Fixed
 
+- **`KEN_NO_USAGE_STATS` means the same in `ken` as in `ken-mcp`.** The CLI treated any non-empty value as "off" (so `0` and `false` turned the savings log off); it now reads a boolean (`1`/`true`/`yes`/`on` off, `0`/`false`/`no`/`off` on) and warns on stderr about any other value, as ken-mcp does.
 - **Two clones of the same URL no longer share a directory.** ken-mcp cloned every copy of a URL into one path under
   `$TMPDIR/ken-mcp/` and cleared it first, so a second ken-mcp process (or a rebuild after the cache was purged)
   deleted the first one's working tree, and either one's cleanup deleted the other's. Each clone now gets its own
@@ -1738,7 +1740,7 @@ The feature-complete 1.0-RC: Stage 8 closes (structural-navigation tools shipped
 ### Added — 1.0 ship-list user-facing surfaces
 
 - **`callers(name)` MCP tool** — Stage 8 Gate 2 recommendation; described above.
-- **Search filters on `search`**: `languages` / `path_contains` / `exclude_path_contains`. Over-fetch (10× top_k, capped at 200) + post-filter + ratio-in-header response. Honest empty-after-filter message names the cause rather than silently returning fewer than top_k.
+- **Search filters on `search`**: `languages` / `path_contains` / `exclude_path_contains`. Over-fetch (10× top_k, capped at 200) + post-filter + ratio-in-header response. Candid empty-after-filter message names the cause rather than silently returning fewer than top_k.
 - **`ken status` CLI + MCP tool** — build identity, model availability, Arm B enrichment state, token-savings summary (today / 7d / all-time, with chars + ~tokens at chars/4), and (when `repo` is passed via the MCP variant) live index + structural + cache stats. Markdown default; `--json` / `output:"json"` for machine-readable.
 - **`recently_changed(n)` MCP tool** — git-aware (go-git PlainOpen on the working tree); returns the last N commits with the files each touched. Args: `n` (default 10, max 100), `repo` (local path), `path` prefix filter. Local repos only; URL repos get a friendly "clone first" error.
 - **JSON output mode** on `search` / `find_related` / `definition` / `references` / `callers` / `outline` / `symbols` / `status`. Each tool gains an `Output` arg; `output:"json"` returns a typed response struct (response shapes defined in `mcp/json_responses.go` — 1.0-stable surface). Unknown values return a friendly error rather than silent fallback.
@@ -1843,9 +1845,9 @@ v0.8.2's amendment merged both into one number. The v0.8.3 sweep corrected the t
 
 ## [0.8.2] — 2026-05-25
 
-**Investigation outcome release.** v0.8.2 ships no new features. v0.8.x's calibration-release discipline applied to [#16](https://github.com/townsendmerino/ken/issues/16) (selective tree-sitter grammar embedding for smaller binaries): we investigated whether `gotreesitter`'s package shape permits per-language binary-size reduction via source-file build tags, found that the embed layer's monolithic `//go:embed grammar_blobs/*.bin` glob defeats the approach at the v0.18.0 layout, documented the finding honestly, named the specific upstream change that would unblock the feature, and closed #16 as wontfix-without-upstream-cooperation. The 74 MB `cmd/ken-mcp-docs` binary measured in [ADR-016](docs/internal/DECISIONS.md#adr-016-embedded-corpus-mcp-build-pattern-via-mcprun-library-function) stays 74 MB after v0.8.2.
+**Investigation outcome release.** v0.8.2 ships no new features. v0.8.x's calibration-release discipline applied to [#16](https://github.com/townsendmerino/ken/issues/16) (selective tree-sitter grammar embedding for smaller binaries): we investigated whether `gotreesitter`'s package shape permits per-language binary-size reduction via source-file build tags, found that the embed layer's monolithic `//go:embed grammar_blobs/*.bin` glob defeats the approach at the v0.18.0 layout, documented the finding candidly, named the specific upstream change that would unblock the feature, and closed #16 as wontfix-without-upstream-cooperation. The 74 MB `cmd/ken-mcp-docs` binary measured in [ADR-016](docs/internal/DECISIONS.md#adr-016-embedded-corpus-mcp-build-pattern-via-mcprun-library-function) stays 74 MB after v0.8.2.
 
-This release is the kind of outcome v0.8.x's calibration framing makes legitimate: when an investigation closes a door, ship the honest answer instead of pretending the work is more than it is. Same calibration discipline v0.8.1 Part C applied to Tier-1 SQL chunk fidelity vs retrieval recall, and v0.8.1 Part B applied to chunk-rendering consistency vs search-ranking improvement, now applied to "the answer is no, here's why, here's what would change it."
+This release is the kind of outcome v0.8.x's calibration framing makes legitimate: when an investigation closes a door, ship the candid answer instead of pretending the work is more than it is. Same calibration discipline v0.8.1 Part C applied to Tier-1 SQL chunk fidelity vs retrieval recall, and v0.8.1 Part B applied to chunk-rendering consistency vs search-ranking improvement, now applied to "the answer is no, here's why, here's what would change it."
 
 ### Documented (ADR-023; closes #16)
 
@@ -1862,7 +1864,7 @@ This release is the kind of outcome v0.8.x's calibration framing makes legitimat
 ### Notes (framing discipline)
 
 - **No new features.** ken's binary size is unchanged. Tree-sitter chunker behavior is unchanged. The `--chunker=treesitter` flag continues to opt operators into tree-sitter parsing; the default regex chunker continues to be the lighter-weight path. No env vars, no flags, no test surface, no exposed API surface changes.
-- **v0.8.2 is what shipping an investigation outcome looks like.** When the Phase 1 investigation closed the door, ken's release process named the door (this CHANGELOG, ADR-023), named the specific change that would open it (the upstream embed-split PR proposal in ADR-023's alternatives), and closed the issue honestly (#16 wontfix-without-upstream-cooperation, with the proposal as the closing comment's reopening trigger). Future investigation-outcome releases follow this shape: name the actual gap, name the upstream / external trigger that would change the answer, document the stop-gap that's available if pain becomes acute, close the issue with the trigger as the reopening condition.
+- **v0.8.2 is what shipping an investigation outcome looks like.** When the Phase 1 investigation closed the door, ken's release process named the door (this CHANGELOG, ADR-023), named the specific change that would open it (the upstream embed-split PR proposal in ADR-023's alternatives), and closed the issue candidly (#16 wontfix-without-upstream-cooperation, with the proposal as the closing comment's reopening trigger). Future investigation-outcome releases follow this shape: name the actual gap, name the upstream / external trigger that would change the answer, document the stop-gap that's available if pain becomes acute, close the issue with the trigger as the reopening condition.
 - **#16 closes with a concrete reopening trigger.** If the upstream `gotreesitter` PR proposed in ADR-023's alternatives lands (whether sent by ken's team or anyone else), ken can ship build-tag-gated grammars in a future v0.8.x+ release without forking. The closing comment on #16 names the specific upstream change so the path is unambiguous; the issue's reopening trigger is "upstream merged the embed-split," not "we should look at this again someday."
 
 ### Notes (backwards compatibility)
@@ -1872,7 +1874,7 @@ This release is the kind of outcome v0.8.x's calibration framing makes legitimat
 
 ## [0.8.1] — 2026-05-25
 
-**The calibration release.** Three Parts that each close a gap between something ken claimed and what ken actually delivered. The through-line is calibration credibility: when a doc, an instruction string, or an ADR says ken does X, ken should *load-bearing-do* X — and when ken can't, the docs should name the gap honestly. v0.8.1 walks three of those gaps and closes them.
+**The calibration release.** Three Parts that each close a gap between something ken claimed and what ken actually delivered. The through-line is calibration credibility: when a doc, an instruction string, or an ADR says ken does X, ken should *load-bearing-do* X — and when ken can't, the docs should name the gap candidly. v0.8.1 walks three of those gaps and closes them.
 
 - **Part A — Cleanup pass + agent-instruction polish.** ADR-018-era `mcp/server.go` default instructions told agent planners ken is suitable for code search, with a hardcoded "82–91% recall at K=10" line steering them toward grep for exhaustive enumeration. Hardcoded numbers date the planner-visible guidance the moment ken's pipeline improves — an agent reading stale instructions over-defers to grep. Part A replaces the line with qualitative framing ("ken is relevance-optimized; fall back to your native grep / file-search tool for refactors, renames, or any operation that must be exhaustive — grep gives 100% recall on literal matches") and adds a regression-guard test that asserts the banned hardcoded numbers don't sneak back in. Part A also lands two pure refactors (`internal/repo/walk.go` → sibling `ignore.go`; `internal/sql/fold.go` → sibling `migrations.go`) that reduce mental load when reading + give Part C's rename-map work a clean dedicated file to land in.
 
@@ -1909,7 +1911,7 @@ This release is the kind of outcome v0.8.x's calibration framing makes legitimat
 
 ### Notes (calibration discipline)
 
-- **Tier-1 SQL chunk fidelity vs retrieval-pipeline recall.** Part C's RENAME folding makes Tier-1 chunks contain post-RENAME column names. It does NOT improve `docs/BENCH.md`'s hybrid-retrieval recall@10 numbers (82–91%) — that's a completely different system measuring a completely different thing. Honest framing: "Tier-1 chunks now reflect post-RENAME schema names; partial fold preserved when RENAME source is missing." This framing discipline is upheld across CHANGELOG / README / ADR / DESIGN.md / commit messages.
+- **Tier-1 SQL chunk fidelity vs retrieval-pipeline recall.** Part C's RENAME folding makes Tier-1 chunks contain post-RENAME column names. It does NOT improve `docs/BENCH.md`'s hybrid-retrieval recall@10 numbers (82–91%) — that's a completely different system measuring a completely different thing. Candid framing: "Tier-1 chunks now reflect post-RENAME schema names; partial fold preserved when RENAME source is missing." This framing discipline is upheld across CHANGELOG / README / ADR / DESIGN.md / commit messages.
 - **Part B Tier 2 + Tier 3 deliberately not normalized.** DEFAULT-expression rendering (`'guest'` vs `guest`, `current_timestamp()` vs `CURRENT_TIMESTAMP`) and view-body parenthesization (`on((cond))` vs `on(cond)`) are documented in ADR-021 as known cosmetic differences ken doesn't normalize today. Quote-stripping risks mangling escaped values; view-body parenthesization needs a SQL parser. v0.8.x+ can extend if signal arrives.
 - **Cross-table FK target-side column renames remain out of scope** for Part C's per-table rename machinery. ADR-022 documents the rationale (full migration-DAG analysis needed) + the real-world-frequency observation (FK targets are typically primary keys, rarely renamed) that makes this an acceptable v0.8.1 scope ceiling.
 - **The probe-and-branch mechanism stays available as future-extension** for Part B-style engine divergences that genuinely need engine-specific code paths. v0.8.1 didn't need it (unconditional normalization was engine-agnostic-safe); future divergences in v0.9.0+ can land it then with ADR-021 as the precedent.
@@ -1953,7 +1955,7 @@ The operator-control-loop release. Three features round out the database-integra
 - **`reindex_db` MCP tool** (operator-zero-config; the tool registers automatically when `KEN_DB_DSN` is set). Agents call it to refresh ken's view of the database schema mid-conversation — typically after running a migration through psql, an ORM CLI, or a separate MCP server. Returns `Reindexed in Nms.` on success, `Reindex already in progress; nothing to do.` if another refresh holds the Refresher mutex (interval ticker, SIGHUP, LISTEN/NOTIFY listener, or a prior `reindex_db` call), or `Reindex failed: <err>` on connection / introspection failure. Closes Part 2 of [#12](https://github.com/townsendmerino/ken/issues/12). ([ADR-020 Part 2](docs/internal/DECISIONS.md#part-2-agent-callable-reindex-via-reindex_db-mcp-tool-v080-part-2))
 - **`internal/db.Refresher.TryRefresh`** + **`internal/db.ErrReindexInProgress`** sentinel — the fail-fast variant of `Refresh`. Uses `sync.Mutex.TryLock` so a concurrent caller sees the in-flight signal immediately instead of queuing. The existing four trigger sources (startup / `KEN_DB_REINDEX_INTERVAL` ticker / SIGHUP / LISTEN/NOTIFY listener) keep using `Refresh` — their semantics genuinely want to serialize, not skip. `TryRefresh` is specifically the fifth, agent-callable path. `Refresh` and `TryRefresh` share an internal `doRefresh` body so the introspection + swap semantics stay exactly 1:1.
 - **`mcp.ReindexFunc` + `mcp.ReindexResult`** — callback shape `NewServer` uses to register `reindex_db`. Returns `ReindexResult{InProgress, Elapsed, Err}`. The result-struct shape (rather than an error sentinel) keeps the `mcp` package free of `internal/db` imports — `cmd/ken-mcp` bridges `db.ErrReindexInProgress` into `ReindexResult{InProgress: true}` via a small closure. The same callback shape will be the seam for Part 3's `mcp.Run` DBSource path.
-- **`cmd/ken-mcp` rearrangement.** `wireDBTier2` now runs BEFORE `NewServer` and returns the `*db.Refresher` so the tool can be registered with the configured Reindexer. When `wireDBTier2` returns nil (no DSN, http(s) default repo, connect failure, etc.), `reindexCallback` returns nil too and `NewServer` skips `reindex_db` registration entirely — tools/list stays honest for FS-only deployments.
+- **`cmd/ken-mcp` rearrangement.** `wireDBTier2` now runs BEFORE `NewServer` and returns the `*db.Refresher` so the tool can be registered with the configured Reindexer. When `wireDBTier2` returns nil (no DSN, http(s) default repo, connect failure, etc.), `reindexCallback` returns nil too and `NewServer` skips `reindex_db` registration entirely — tools/list stays candid for FS-only deployments.
 - **`mcp.ReindexDBArgs`** — argument-free struct (the tool takes no parameters in v0.8.0 by design). Future v0.8.x+ refinements (async return, per-engine selectors, repo selector) can extend this struct without breaking the wire format.
 - **5 new unit/tool tests + 2 integration tests + sixth stdout-cleanliness variant.**
   - `TestRefresher_TryRefresh_NoContention` / `_InFlightReturnsError` / `_ReleasesOnError` (internal/db unit tests, no DB needed — use an empty SQLite temp file).
@@ -2362,7 +2364,7 @@ actual end-user experience. A user can now `go install` ken, run
 `ken download-model`, and reach hybrid retrieval without ever
 touching a Python interpreter — the "single static binary"
 positioning is finally 100% true end-to-end, not 80%-with-Python-
-bootstrap. Agent-side routing also gets honest: the MCP tool
+bootstrap. Agent-side routing also gets candid: the MCP tool
 instructions now name the recall/token tradeoff explicitly so AI
 agents know to fall back to grep for exhaustive enumeration. Plus
 incremental-indexing memory hygiene (tombstone compaction) and the
@@ -2399,7 +2401,7 @@ caught a misread of the CSN-Python benchmark.
   `Instructions` string every MCP agent reads on startup gained a
   sentence directing exhaustive-enumeration tasks (every callsite,
   pre-rename audits) at grep instead of ken — ken caps at ~82–91%
-  recall at K=10 and isn't built for that. Mirrors the "honest
+  recall at K=10 and isn't built for that. Mirrors the "candid
   tradeoff" framing already in `README.md`, grounded in the
   token-budget bench's measured ceilings. Closes the gap where agents
   were told "prefer ken over grep" without naming the exception.
@@ -2525,7 +2527,7 @@ Kotlin/Zig/TypeScript/Java/PHP and losses on Python/C/Rust/Lua/Scala.
 - "Choosing a chunker" subsection in the README — per-language
   recommendation table based on the full 63-repo bench.
 - "How this was built" notice on the README — frames the human/AI
-  division of labor honestly up-front so readers aren't left guessing.
+  division of labor candidly up-front so readers aren't left guessing.
 - "Tuning ken's routing for your repo" README subsection — guidance
   for agents on when to prefer ken vs grep.
 - 11,447-input tokenizer parity harness (`scripts/parity_dump.py` +

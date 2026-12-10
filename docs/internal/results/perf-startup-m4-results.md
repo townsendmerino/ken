@@ -114,7 +114,7 @@ serially after the wait.
 M1 (Q8 rerank default) — quick mechanical change gated on
 cosine parity. M0's Q8 measurement column was empty
 (`KEN_RERANK_MODEL_Q8_DIR` unset); to evaluate the parity gate
-honestly we either need a Q8 snapshot on this machine or rely on
+frankly we either need a Q8 snapshot on this machine or rely on
 aikit/encoder's golden tests (which already pin Q8 to byte-exact
 f32 parity on the 18 fixtures, per ADR-???).
 

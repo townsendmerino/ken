@@ -219,7 +219,7 @@ Most weights are stored `[out, in]`, so we want `A · Bᵀ` (no transpose copy n
 
 **Backend choice — weigh the dependency, don't default to it.** `gonum.org/v1/gonum` is pure Go (no cgo) with asm kernels, but it's a large dependency for what is essentially **one** GEMM, and ken has been deliberate about deps. Because **parallelizing across candidates matters more than single-kernel quality** (§ optimizations below), a **hand-rolled ~80-LOC blocked f32 GEMM is likely the better fit**: dependency-free, no f32-vs-f64 API mismatch to fight, and consistent with ken's minimalism. Decide in M3 by benchmarking the hand-rolled kernel against gonum `Sgemm` on real shapes — but bias toward hand-rolled unless gonum is clearly faster. (Counterpoint to actually measure: gonum's `Sgemm` may beat a naive hand-roll handily; the blocked version closes most of that gap. Measure before deciding.)
 
-> **Honest cost note:** the ~1–2k-LOC hand-rolled transformer is a *permanent, numerically-sensitive maintenance surface* — a real ongoing cost compared to potion's tiny pooling inference. This is part of the M0 go/no-go calculus, not a footnote.
+> **Candid cost note:** the ~1–2k-LOC hand-rolled transformer is a *permanent, numerically-sensitive maintenance surface* — a real ongoing cost compared to potion's tiny pooling inference. This is part of the M0 go/no-go calculus, not a footnote.
 
 **Optimizations, in priority order (all pure Go):**
 1. **Parallelize across candidates** — reuse the `runtime.NumCPU()` worker-pool pattern from `walkAndChunkFSWithModel`. N independent forward passes fan out trivially. This is the single biggest lever and is *not* deferred — it's part of the M2/M3 latency gate.

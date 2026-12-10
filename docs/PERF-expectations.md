@@ -341,7 +341,7 @@ on a known corpus and compare to the M0 baseline in
 If none of the red flags fire but ken still feels slow on your
 specific corpus, the next step is to run `scripts/perf_collect.sh
 medium` per [PERF.md](internal/PERF.md) and benchstat against a stored
-baseline. The PERF.md harness is the right tool for honest
+baseline. The PERF.md harness is the right tool for careful
 investigation; this doc is the rule-of-thumb layer above it.
 
 ## How to check ken on your corpus

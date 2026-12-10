@@ -15,7 +15,7 @@ is input for a ken task, not a plan: nothing here was reproduced a second time, 
   2,523 across three; each real backend implements `decoder.ResidencyBackend` only under its own configuration, and the
   result labels say which.
 - `outline` on one file in markdown is compact: 60 lines for a 2,308-line file, enough to see a 657-line method.
-- An honest "no declaration found" for `decoder.WeightMat`: the type is aikit's `linalg.WeightMat`, and the caller was
+- A candid "no declaration found" for `decoder.WeightMat`: the type is aikit's `linalg.WeightMat`, and the caller was
   wrong.
 
 ## 1 · No aggregate mode: the caller wants counts by package, and gets every line
@@ -79,7 +79,7 @@ is input for a ken task, not a plan: nothing here was reproduced a second time, 
 - **Call.** `go_rename_plan decoder.ResidencyBackend.BuildResident -> BuildResidentFor`.
 - **What happened.** `default 18 (2.3s) · darwin-gpu FAILED (gopls: renaming "BuildResident" to "BuildResidentFor" not
   possible because "backendtag_guard.go" in "github.com/townsend…) · linux-cuda FAILED (… because "attn_segments.go" in
-  "github.com/townsendmer…)`. The INCOMPLETE lines repeat the same truncated text. The reply was honest that it was a
+  "github.com/townsendmer…)`. The INCOMPLETE lines repeat the same truncated text. The reply was candid that it was a
   lower bound, which is the important part.
 - **Why it matters.** The cut is exactly where gopls gives its reason, so the caller cannot tell a real conflict from a
   build-constraint problem, and the plan covers one configuration of three.

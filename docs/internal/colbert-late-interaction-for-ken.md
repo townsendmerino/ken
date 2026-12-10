@@ -117,7 +117,7 @@ the reuse path's biggest liability.
   general/English, none code-specific. Whichever you pick, you port its forward pass to pure Go
   like CodeRankEmbed, plus the projection head.
 
-## The honest recommendation — validate the crux for ~free first
+## The candid recommendation — validate the crux for ~free first
 
 Don't build the PLAID index speculatively. The campaign discipline applies: find the cheap probe
 that answers the load-bearing question before committing to the heavy build.
@@ -134,7 +134,7 @@ that answers the load-bearing question before committing to the heavy build.
   dense retriever? Probe that offline (oracle-style) before building compression + PLAID.
 - **If it doesn't beat CLS**, you've learned — cheaply — that late interaction needs a properly
   MaxSim-trained model, which means a port + the code-specificity gap, and you can weigh that
-  honestly instead of discovering it after building the index.
+  candidly instead of discovering it after building the index.
 
 ## Bottom line
 

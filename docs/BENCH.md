@@ -660,7 +660,7 @@ They were inherited. This section sweeps them, and the point of the design is th
 - **Then one holdout evaluation.** Take the per-class argmax from the tune half, run that one pair on the holdout half, and compare against the shipped pair on the same half. The baseline arm runs α **unpinned**, exercising the shipped adaptive path itself, so the comparison can't be corrupted by the pinning plumbing.
 - **Ties go to the shipped constant.** The symbol curve saturates outright on some splits (every grid point identical to 4dp). Without this rule, an every-point-equal curve hands the argmax to whichever extreme the sort visited first, and the report claims α=0.0 was "tuned" on the strength of no evidence at all.
 
-### Reading the result honestly
+### Reading the result candidly
 
 ken's retrieval is deterministic — the same corpus at the same α reproduces the same ranking, so there is **no run-to-run jitter to average away**. The uncertainty is sampling: which repos landed in the holdout and which queries they carry. Two separate bars therefore apply:
 

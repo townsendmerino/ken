@@ -143,10 +143,12 @@ type Config struct {
 	UsageRecorder UsageRecorder
 
 	// EmbedModelDir and RerankModelDir, when set, are the model directories
-	// the server loads from; the status tool reports on them. Empty keeps the
-	// default: KEN_MODEL_DIR / KEN_RERANK_MODEL_DIR, else ~/.ken/model and
-	// ~/.ken/rerank-model. cmd/ken-mcp sets them from KEN_MCP_MODEL_DIR and
-	// KEN_MCP_RERANK_MODEL_DIR. Best-effort (added after 1.0).
+	// the server loads from; the status tool reports on them. Empty makes the
+	// status tool report on the CLI's directories instead: KEN_MODEL_DIR /
+	// KEN_RERANK_MODEL_DIR, else ~/.ken/model and ~/.ken/rerank-model. A
+	// server that loads from other directories must set these; cmd/ken-mcp
+	// sets them from KEN_MCP_MODEL_DIR and KEN_MCP_RERANK_MODEL_DIR.
+	// Best-effort (added after 1.0).
 	EmbedModelDir  string
 	RerankModelDir string
 

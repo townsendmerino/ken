@@ -159,11 +159,11 @@ plt.savefig("kernel_p50_curve.png", dpi=140); print("wrote kernel_p50_curve.png"
 ## 5. Decision rule (from `kernel-demo-feasibility.md`)
 
 - **Ramp p50 stays low + RSS sane** → full-kernel hybrid is demoable; run the whole-tree pass (§1) for the headline and ship it with real numbers.
-- **p50 climbs steeply across the ramp** → don't demo full-kernel *hybrid*. Honest alternatives:
+- **p50 climbs steeply across the ramp** → don't demo full-kernel *hybrid*. Candid alternatives:
   (a) scope to a subsystem ("ken searches the kernel's networking stack" — stays under the wall,
   and it's where the SIMD win is still visible), or (b) full-kernel **bm25** framed as
   indexing-throughput + lexical-search at scale (sidesteps the O(N) scan and the multi-GB matrix).
-- Either way the finding is publishable: "measured honestly, found the flat-ANN wall at ~N
+- Either way the finding is publishable: "measured carefully, found the flat-ANN wall at ~N
   chunks" is the empirical case for the HNSW work on the risk register.
 
 ---

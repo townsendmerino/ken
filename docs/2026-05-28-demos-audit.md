@@ -106,7 +106,7 @@ The real difference is more specific: treesitter exposes retrieval surfaces rege
 
 So the finding is: treesitter exposes more retrieval surfaces — doc comments, fuzzy-comparison functions, sync-commit flushers — that regex structurally can't produce. It doesn't always mean fewer searches; it does mean more citable substance.
 
-## Honest counter-points
+## Candid counter-points
 
 A few things the audit found that were not optimal, but they are what they are.
 

@@ -27,6 +27,7 @@ import (
 	"github.com/townsendmerino/ken/cmd/ken/internal/cli"
 	"github.com/townsendmerino/ken/cmd/ken/internal/measure"
 	"github.com/townsendmerino/ken/engine"
+	"github.com/townsendmerino/ken/internal/envcfg"
 	"github.com/townsendmerino/ken/internal/modelfetch"
 	"github.com/townsendmerino/ken/internal/status"
 	usagepkg "github.com/townsendmerino/ken/internal/usage"
@@ -644,7 +645,7 @@ func cmdSearch(args []string) int {
 	// Best-effort usage record (one Record per successful interactive
 	// search). Off when --no-stats or KEN_NO_USAGE_STATS=1. Computes
 	// file_chars by stat()ing each unique result file under sa.root.
-	if !sa.noStats && os.Getenv("KEN_NO_USAGE_STATS") == "" && len(results) > 0 {
+	if !sa.noStats && !envcfg.UsageStatsDisabled() && len(results) > 0 {
 		recordInteractiveSearchUsage("search", results, sa.root)
 	}
 	if sa.jsonOut {
@@ -710,7 +711,7 @@ func recordInteractiveSearchUsage(callType string, results []engine.Hit, sourceR
 // recordCheckUsage appends the row of one `ken go|ts|py check-edit` to the usage log: the tool, what the check came
 // to and how many new errors it found. Never the edit, a path or an error's text. KEN_NO_USAGE_STATS=1 turns it off.
 func recordCheckUsage(tool string, err error, findings int, clean bool) {
-	if os.Getenv("KEN_NO_USAGE_STATS") != "" {
+	if envcfg.UsageStatsDisabled() {
 		return
 	}
 	path := strings.TrimSpace(os.Getenv("KEN_USAGE_STATS_PATH"))

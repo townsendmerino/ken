@@ -377,3 +377,15 @@ func equalStringSlices(a, b []string) bool {
 	}
 	return true
 }
+
+func TestUsageStatsDisabled(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"": false, "1": true, "true": true, "YES": true, "on": true,
+		"0": false, "false": false, "off": false, "perhaps": false,
+	} {
+		t.Setenv("KEN_NO_USAGE_STATS", raw)
+		if got := envcfg.UsageStatsDisabled(); got != want {
+			t.Errorf("KEN_NO_USAGE_STATS=%q: got %v, want %v", raw, got, want)
+		}
+	}
+}

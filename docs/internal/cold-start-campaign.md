@@ -277,7 +277,7 @@ Measured first-servable (yii2 ~12 k chunks, M1 Pro, median of 3): **bm25 3.2×**
 (1.66 s → 522 ms — ≈ the enrich-off floor, acceptance met), **hybrid 1.9×**
 (2.34 s → 1.21 s). Full enrichment completes in the background off the query
 path. Default stays **off** pending a 4-core-x86 profile of background-sweep vs
-on-demand and the honest dual-number (first-servable vs fully-warm) rebench.
+on-demand and the candid dual-number (first-servable vs fully-warm) rebench.
 
 Tests (-race): lazy build eventually matches the inline-enriched corpus byte
 for byte (watch=false runs the pass synchronously); watch=true serves raw
@@ -353,7 +353,7 @@ Measured on yii2 (~12 k chunks, M1 Pro, hybrid): no-cache 2.63 s, **cache-cold
 embedding skipped). `KEN_MCP_EMBED_CACHE_MAX` bounds it (default 1M entries,
 batch-granularity oldest-first eviction).
 
-Honest scope: the win is narrow given M1 (rebuilds are rare) and that embedding
+Candid scope: the win is narrow given M1 (rebuilds are rare) and that embedding
 is the smaller cold cost (~31 % vs ~50 % parse). Default OFF pending 4-core-x86
 data — enable where full rebuilds of the same content recur. Tests: vec
 serialization, put/get, model/dim scope invalidation, size-bound eviction

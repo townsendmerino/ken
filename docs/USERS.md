@@ -440,7 +440,7 @@ The env vars you'll actually touch:
 | `KEN_RERANK_MODEL_DIR` | (unset) | `ken` CLI only: CodeRankEmbed dir used when `--rerank-model` is not given, ahead of `~/.ken/rerank-model`. |
 | `KEN_RERANK_CACHE` | `~/.ken/rerank-cache-<quant>.bin` | `ken` CLI only: where the rerank cache is persisted. Set it to an empty string to disable persistence. |
 | `KEN_USAGE_STATS_PATH` | `~/.ken/savings.jsonl` | Where the token-savings log is written and read, by `ken`, `ken-mcp` and `ken savings`. |
-| `KEN_NO_USAGE_STATS` | (unset) | `1` turns the token-savings log off. |
+| `KEN_NO_USAGE_STATS` | (unset) | `1`/`true`/`yes`/`on` turns the token-savings log off; `0`/`false`/`no`/`off` leaves it on (CLI and ken-mcp read it the same way). |
 
 Most users set `KEN_MCP_DEFAULT_REPO` to their main project and
 leave everything else alone. The neural reranker is worth turning

@@ -444,7 +444,7 @@ exit paths.
   (see [CLAUDE.md](../CLAUDE.md) constraints). That rules out the
   canonical C tree-sitter and its cgo bindings. `odvcencio/gotreesitter`
   is the viable pure-Go GLR tree-sitter with the grammar coverage ken's
-  thirteen languages need. It's a **third-party** dependency: ken
+  sixteen languages need. It's a **third-party** dependency: ken
   consumes its published tags directly (currently `v0.58.0`) — there is
   **no `replace` directive and no source fork** in this repo, so there's
   no parallel codebase for ken to maintain.
@@ -740,7 +740,7 @@ it should be clean before pushing.
   registering in `kenLangToTSLang` + `langExtractor` maps,
   fixture tests, dogfood validation against a real repo,
   precision-sample check. The existing extractors covering ken's
-  thirteen languages are the canonical templates.
+  sixteen languages are the canonical templates.
 - **MCP tool**: define `*Args` + `*Response` in
   `mcp/types.go` + `mcp/json_responses.go`. Add handler in
   `mcp/*.go`. Register via `sdk.AddTool` in `mcp/server.go`

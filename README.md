@@ -269,7 +269,7 @@ The crowded part of this category splits on one axis: **what you have to run.** 
 | Recall / NDCG | **0.970 NL recall@10 · 0.844 NDCG@10**, with a reproduction harness | not published | not published |
 | Token savings | **~46× vs grep+Read**, measured + reproducible | not published | vendor-claimed −39% vs a baseline |
 | Speed | index ~1.6 s / 13 k chunks; hybrid search p50 ~1.5 ms (measured) | vendor: "10 k files in seconds, ms queries" | depends on the vector DB + network |
-| Languages (structural) | 13 (tree-sitter) | 10 | chunk-level, language-agnostic |
+| Languages (structural) | 16 (tree-sitter; 14 extractors) | 10 | chunk-level, language-agnostic |
 | License | MIT | MIT | MIT |
 
 Two caveats. **First**, ken's numbers ship with reproduction commands ([docs/BENCH.md](docs/BENCH.md)); the cells marked "not published" mean we found no standard-benchmark figure to cite and have not independently benchmarked the others' speed — architecture, dependencies, and license are the verifiable axes (as of June 2026). **Second**, the tools optimize for different things — grepai adds call-graph tracing; claude-context leans on a managed vector DB for scale-out. ken's specific claim is **near-grep recall at ~1–2 orders of magnitude fewer tokens, from one binary with no external services, every number reproducible.**

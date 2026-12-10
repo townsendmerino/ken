@@ -74,11 +74,11 @@ invocations).
 
 | Rank | Feature | Status | Effort | Why |
 |---|---|---|---:|---|
-| 1 | `callers(name)` MCP tool | 🟢 shipped | done | 2026-06-02. handleCallers + AddTool registration in mcp/server.go + types.CallersArgs. File-level granularity; honest framing in tool description + response header. |
+| 1 | `callers(name)` MCP tool | 🟢 shipped | done | 2026-06-02. handleCallers + AddTool registration in mcp/server.go + types.CallersArgs. File-level granularity; candid framing in tool description + response header. |
 | 2 | Search filters: `languages` / `path_contains` / `exclude_path_contains` | 🟢 shipped | done | 2026-06-02. SearchArgs extended; runSearchWithTelemetry over-fetches 10× when filters are set, post-filters, reports candidate-vs-filter ratio in the header. Substring match (not glob); covers the canonical "find auth code in src/api/" + "exclude test files" cases. |
 | — | Windows binary | 🟢 shipped 2026-06-06 | done | Re-opened 2026-06-05 (was ⚪ deferred); shipped as part of v0.10.0. `.goreleaser.yml` now targets `windows/amd64`+`arm64` (`.zip` archives); `sighup_windows.go` already no-ops the Unix-only SIGHUP path (the `aikit v0.4.1` Windows build fix landed earlier). Release-equivalent slim builds cross-compile clean both arches; `goreleaser check` green. The scoop manifest (v0.10.1) + the `windows-latest` CI smoke job shipped 2026-06-06 too, so the C3 distribution set is complete. |
 | 4 | `ken status` CLI + MCP tool | 🟢 shipped | done | 2026-06-02. New `internal/status` package builds a Status snapshot (versions, models, Arm B env, savings, optional live index + structural + cache). `ken status` CLI + `status` MCP tool registered on both NewServer and Run paths. Output modes: text (default), `--json` / `output:"json"`, markdown for MCP. Token savings surfaced as today / 7d / all-time with chars + ~tokens estimate. |
-| 5 | `recently_changed(N)` MCP tool (git-aware) | 🟢 shipped | done | 2026-06-02. mcp/recently_changed_tool.go — go-git PlainOpen, walks HEAD N commits back, formats commit + changed-file list as markdown. Args: `n` (default 10, max 100), `repo`, `path` prefix filter. **URL repos supported 2026-08-15**: resolved through the cache to the clone working tree via `WatchedIndex.Root()` (not by recomputing temp paths); the depth-1 shallow clone limits history to the tip commit(s), surfaced as an honest note (JSON `note` field + markdown caveat). |
+| 5 | `recently_changed(N)` MCP tool (git-aware) | 🟢 shipped | done | 2026-06-02. mcp/recently_changed_tool.go — go-git PlainOpen, walks HEAD N commits back, formats commit + changed-file list as markdown. Args: `n` (default 10, max 100), `repo`, `path` prefix filter. **URL repos supported 2026-08-15**: resolved through the cache to the clone working tree via `WatchedIndex.Root()` (not by recomputing temp paths); the depth-1 shallow clone limits history to the tip commit(s), surfaced as a candid note (JSON `note` field + markdown caveat). |
 | 6 | JSON output mode for `search` and structural tools | 🟢 shipped | done | 2026-06-02. Each of search / find_related / definition / references / callers / outline / symbols got an `Output` arg. `mcp/json_responses.go` defines a typed response struct per tool (1.0-stable surface) + a shared `dispatchOutput` helper. Markdown stays the default; `output: "json"` returns the typed struct as indented JSON. Unknown values like `"yaml"` get a friendly error rather than silent fallback. Tests: 13 sub-tests across `TestRun_JSONOutput` (Run-path: search + find_related + dispatch corners) and `TestJSONOutput_StructuralTools` (NewServer fixture upgraded to also build a structural index). |
 | 7 | First-class user docs | 🟢 shipped | done | 2026-06-02. Two-tier user-facing docs: [`docs/USERS.md`](../USERS.md) (install per agent, ken-vs-grep decision, the 9 tools at-a-glance, common env vars, troubleshooting) + [`docs/DEVELOPERS.md`](../DEVELOPERS.md) (mcp.Run library, prebuilt indices, public API stability table, JSON output mode, custom chunkers, tuning rerank, performance expectations). README + GitHub Pages index both link both docs. Audience cut (Option A): agent users vs SDK authors. |
 | — | Perf campaign: startup + query latency | 🟢 closed (ADR-036) | done | 2026-06-02. **M0 baselines** ([memo](results/perf-startup-m0-baselines.md)) → **M2 lazy rerank load** ([memo](results/perf-startup-m2-results.md)): −491 ms when `KEN_MCP_RERANK=on`. → **M4 parallel `structural.Build`** ([memo](results/perf-startup-m4-results.md)): 3.5× on jekyll (−1,127 ms). → **M1 killed without code change** ([memo](results/perf-startup-m1-results.md)): M2 superseded it. M3 + M5 killed by M0 data. **Cumulative cold-start reduction: 55-79% across corpora**; warm-search p50 already sub-ms. Closed via [ADR-036](DECISIONS.md#adr-036). |
@@ -170,7 +170,7 @@ invocations).
   shipped 2026-06-03 at [`docs/internal/claude-code-workflow.md`](claude-code-workflow.md).
   Four-layer framing: routine (just ken) → local `/review` →
   `/code-review ultra` before merging load-bearing diffs → ultracode
-  sideways for genuinely parallel work. Honest about cost / time on
+  sideways for genuinely parallel work. Candid about cost / time on
   the cloud-side skills and consistent with USERS.md's existing
   ken-vs-grep decision matrix.
 - 🟢 **Aikit's 1.0 — CLEARED 2026-06-06.** aikit shipped 1.0; ken now
@@ -209,11 +209,11 @@ invocations).
   cited inline), warm-search p50 sub-ms claim, cold vs warm-cache
   rerank latency (from the v0.9.1 neural rerank bench), six
   concrete regression red flags with the exact bench/script to
-  re-check each. Honest about what's NOT measured: no published
+  re-check each. Candid about what's NOT measured: no published
   Linux-kernel number (extrapolation only), no x86_64 second-
   machine pass, no huge-monorepo memory data.
 
-## Honest summary
+## Candid summary
 
 As of **v0.10.0 (2026-06-06)** ken is at its **retrieval ceiling** —
 default hybrid measures ~0.97 recall@10 (0.967 NL / 0.995 symbol;
