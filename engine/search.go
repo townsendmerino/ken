@@ -246,6 +246,11 @@ type SearchOptions struct {
 	// stability promise.
 	Telemetry *Telemetry
 
+	// Trace, when non-nil, receives this call's per-stage wall times,
+	// candidate counts, effective mode, and index generation. Nil costs
+	// nothing; stages that did not run stay nil (absent is not zero).
+	Trace *SearchTrace
+
 	// NoArmRanks skips the auxiliary single-arm queries that fill
 	// Hit.BM25Rank and Hit.DenseRank in the hybrid modes, leaving both 0.
 	// The ranking, scores and every other Hit field are unchanged; the
@@ -264,6 +269,13 @@ type SearchOptions struct {
 // the stability promise: its fields follow the pipeline's stages.
 type Telemetry = search.Telemetry
 
+// SearchTrace is one query's per-stage wall time, candidate counts, effective
+// mode, and index generation (see SearchOptions.Trace).
+type SearchTrace = search.SearchTrace
+
+// StageTrace is one retrieval stage's wall time and candidate counts.
+type StageTrace = search.StageTrace
+
 // ParseMode parses a mode name ("bm25", "semantic", "hybrid",
 // "hybrid-rerank"), the strings Options.Mode accepts.
 func ParseMode(s string) (Mode, error) { return search.ParseMode(s) }
@@ -281,6 +293,9 @@ func (w *Workspace) SearchWith(ctx context.Context, query string, k int, mode Mo
 	ix := w.index.Load()
 	gen := w.index.Generation()
 	results, eff := searchResults(ix, query, k, mode, opts, &w.scopes)
+	if opts.Trace != nil {
+		opts.Trace.Generation = gen
+	}
 	return w.toHits(ix, results, eff, gen, query, k, opts.NoArmRanks), eff, nil
 }
 
@@ -288,15 +303,25 @@ func (w *Workspace) SearchWith(ctx context.Context, query string, k int, mode Mo
 func searchResults(ix *search.Index, query string, k int, mode Mode, opts SearchOptions, scopes *scopeCache) (results []search.Result, eff Mode) {
 	allow, _, inScope := scopes.get(ix, opts.Scope)
 	if allow != nil && inScope == 0 {
-		return nil, ix.ResolveMode(mode)
+		eff = ix.ResolveMode(mode)
+		if opts.Trace != nil {
+			*opts.Trace = SearchTrace{Mode: eff}
+		}
+		return nil, eff
+	}
+	var abl search.RankAblation
+	if opts.BudgetPacking {
+		abl.SaturationDecay = budgetPackingSaturationDecay
 	}
 	switch {
+	case opts.Trace != nil:
+		results, eff = ix.SearchModeTracedScoped(query, k, mode, search.AdaptiveAlphas, abl, allow, opts.Trace)
 	case opts.BudgetPacking:
-		results, eff = ix.SearchModeAblatedScoped(query, k, mode, search.AdaptiveAlphas, search.RankAblation{SaturationDecay: budgetPackingSaturationDecay}, allow)
+		results, eff = ix.SearchModeAblatedScoped(query, k, mode, search.AdaptiveAlphas, abl, allow)
 	case opts.Telemetry != nil:
 		results, eff, *opts.Telemetry = ix.SearchModeWithTelemetryScoped(query, k, mode, allow)
 	default:
-		results, eff = ix.SearchModeAblatedScoped(query, k, mode, search.AdaptiveAlphas, search.RankAblation{}, allow)
+		results, eff = ix.SearchModeAblatedScoped(query, k, mode, search.AdaptiveAlphas, abl, allow)
 	}
 	return results, eff
 }
