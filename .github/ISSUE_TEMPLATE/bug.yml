@@ -1,0 +1,38 @@
+name: Bug report
+description: Wrong search results, a crash, an MCP protocol issue, or unexpected performance.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Pasting `ken status` and `ken doctor` tells us the build commit, `aikit` / `gotreesitter` versions, and whether the embedding or rerank models were present.
+        **Nothing is sent anywhere by those commands.** Redact any private directory paths before pasting if needed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The CLI command or MCP tool call you ran, the search mode (`hybrid`, `bm25`, `semantic`, or `go_*` / structural tool), and what came back.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: "`ken status` and `ken doctor` output"
+      description: |
+        Paste the output of `ken status` and `ken doctor` from your terminal.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Install method and OS / architecture
+      description: How you installed `ken` / `ken-mcp` and what platform you are running on.
+      placeholder: e.g. Homebrew cask v1.20.1 on macOS 15 (arm64), or Scoop on Windows 11 (amd64)
+    validations:
+      required: false
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Relevant `KEN_*` environment variables, agent client (Claude Code, Cursor, Codex, OpenCode), or stderr log lines.

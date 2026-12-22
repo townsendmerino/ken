@@ -1,0 +1,32 @@
+name: Language, tool, or integration request
+description: Request a new tree-sitter language extractor, MCP tool improvement, or agent integration recipe.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `ken` is pure Go (`CGO_ENABLED=0`) with no external runtime daemons, and any change to retrieval ranking must clear a pre-registered benchmark gate (`docs/BENCH.md`, ADR-050). Keep those two constraints in mind when proposing a feature.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Language support (chunking / structural extractor / typed tier)
+        - MCP server or CLI ergonomics
+        - Agent integration / documentation
+        - Database schema indexing (`KEN_DB_*`)
+        - Retrieval or benchmark harness
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the workflow, repository shape, or agent behavior you want to support, with a concrete example if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context or references
+      description: Links to upstream grammars (`gotreesitter`), MCP client specs, or sample repositories that illustrate the case.
