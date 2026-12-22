@@ -104,7 +104,9 @@ type Options struct {
 // WalkFS returns repo-relative, slash-separated paths of indexable files
 // from fsys, in deterministic lexical order. Directories named ".git"
 // and anything matched by an applicable .gitignore are pruned; binary
-// files and files over the size cap are skipped.
+// files and files over the size cap are skipped. Subdirectories below
+// the root that contain their own .git entry (nested clones/submodules
+// or linked git worktrees) are pruned as well.
 //
 // Nested `.gitignore` files are honored (ADR-015): rules in
 // `subdir/.gitignore` are evaluated relative to `subdir/` and apply
@@ -171,6 +173,13 @@ func WalkFS(fsys fs.FS, opts Options) ([]string, error) {
 			if name == ".git" || name == ".ken" || matchScopes(scopes, path, true) {
 				return fs.SkipDir
 			}
+			// A nested repository or linked worktree carries its own .git
+			// directory or file. Skip the whole subtree so it does not
+			// index a duplicate copy of the parent's sources. This check
+			// is only for subdirectories; the root's .git is allowed.
+			if hasNestedGitEntry(fsys, path) {
+				return fs.SkipDir
+			}
 			// Push this directory's ignore files (if any) so its children
 			// see them. Doing the load AFTER the prune-check above is
 			// intentional: a directory's own ignore file never applies
@@ -220,6 +229,13 @@ func WalkFS(fsys fs.FS, opts Options) ([]string, error) {
 // wrap at every invocation.
 func Walk(opts Options) ([]string, error) {
 	return WalkFS(os.DirFS(opts.Root), opts)
+}
+
+// hasNestedGitEntry reports whether dir contains a .git entry, either a
+// directory (nested clone or submodule) or a file (linked worktree).
+func hasNestedGitEntry(fsys fs.FS, dir string) bool {
+	_, err := fs.Stat(fsys, gopath.Join(dir, ".git"))
+	return err == nil
 }
 
 // Matcher caches the per-root indexability rules (every .gitignore in
@@ -289,6 +305,32 @@ func (m *Matcher) ancestorDirExcluded(p string) bool {
 	return false
 }
 
+// nestedGitAt reports whether the directory relDir (slash-separated,
+// relative to the matcher's root) contains a .git entry (directory for a
+// nested clone/submodule or file for a linked worktree).
+func (m *Matcher) nestedGitAt(relDir string) bool {
+	abs := filepath.Join(m.root, filepath.FromSlash(relDir))
+	_, err := os.Lstat(filepath.Join(abs, ".git"))
+	return err == nil
+}
+
+// ancestorHasNestedGit reports whether any directory strictly below the
+// root on the path to relPath contains a .git entry. The root's own .git
+// is intentionally ignored.
+func (m *Matcher) ancestorHasNestedGit(relPath string) bool {
+	for i := strings.IndexByte(relPath, '/'); i >= 0; {
+		if m.nestedGitAt(relPath[:i]) {
+			return true
+		}
+		next := strings.IndexByte(relPath[i+1:], '/')
+		if next < 0 {
+			break
+		}
+		i += 1 + next
+	}
+	return false
+}
+
 func (m *Matcher) ShouldDescend(relDir string) bool {
 	if m == nil {
 		return false
@@ -298,6 +340,11 @@ func (m *Matcher) ShouldDescend(relDir string) bool {
 	}
 	if relDir == ".git" || strings.HasPrefix(relDir, ".git/") ||
 		relDir == ".ken" || strings.HasPrefix(relDir, ".ken/") {
+		return false
+	}
+	// Nested git metadata (clones, submodules, linked worktrees) is pruned
+	// just like the root .git directory.
+	if m.nestedGitAt(relDir) || m.ancestorHasNestedGit(relDir) {
 		return false
 	}
 	// The dir itself, plus every ancestor, checked as a directory: a
@@ -328,6 +375,11 @@ func (m *Matcher) ShouldIndex(relPath string) bool {
 	// content lose those files. Documented as a convention.
 	if relPath == ".git" || strings.HasPrefix(relPath, ".git/") ||
 		relPath == ".ken" || strings.HasPrefix(relPath, ".ken/") {
+		return false
+	}
+	// Files below a nested clone/submodule or linked worktree are pruned
+	// by WalkFS and must not be indexed by the watcher either.
+	if m.ancestorHasNestedGit(relPath) {
 		return false
 	}
 	// Dir-prune simulation: a dir-only rule like `node_modules/` must exclude

@@ -44,6 +44,38 @@ func TestWalk_GitignoreBinarySizeAndGitDir(t *testing.T) {
 	}
 }
 
+func TestWalk_NestedGitEntryPruned(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "main.go", []byte("package main\n"))
+	write(t, root, ".git/HEAD", []byte("ref: refs/heads/main\n"))
+	write(t, root, "sub/keep.go", []byte("package sub\n"))
+	write(t, root, "nested-clone/.git/HEAD", []byte("ref: refs/heads/main\n"))
+	write(t, root, "nested-clone/dup.go", []byte("package main\n"))
+	write(t, root, "worktree/.git", []byte("gitdir: ../.git/worktrees/worktree\n"))
+	write(t, root, "worktree/dup.go", []byte("package main\n"))
+
+	got, err := Walk(Options{Root: root})
+	if err != nil {
+		t.Fatalf("Walk: %v", err)
+	}
+	sort.Strings(got)
+	want := []string{"main.go", "sub/keep.go"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Walk = %v, want %v (nested .git dir/file subtrees pruned)", got, want)
+	}
+
+	m := NewMatcher(Options{Root: root})
+	if !m.ShouldDescend("sub") || !m.ShouldIndex("sub/keep.go") {
+		t.Errorf("Matcher should include ordinary subdirectory files")
+	}
+	if m.ShouldDescend("nested-clone") || m.ShouldDescend("worktree") {
+		t.Errorf("Matcher should not descend into nested git dirs/worktrees")
+	}
+	if m.ShouldIndex("nested-clone/dup.go") || m.ShouldIndex("worktree/dup.go") {
+		t.Errorf("Matcher should not index files under nested git dirs/worktrees")
+	}
+}
+
 func TestWalk_NoGitignore(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "main.go", []byte("package main\n"))

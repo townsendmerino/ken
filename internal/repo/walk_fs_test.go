@@ -36,6 +36,28 @@ func TestWalkFS_MapFS(t *testing.T) {
 	}
 }
 
+func TestWalkFS_NestedGitEntryPruned(t *testing.T) {
+	fsys := fstest.MapFS{
+		"main.go":                {Data: []byte("package main\n")},
+		".git/config":            {Data: []byte("[core]\n")},
+		"sub/keep.go":            {Data: []byte("package sub\n")},
+		"nested-clone/.git/HEAD": {Data: []byte("ref: refs/heads/main\n")},
+		"nested-clone/dup.go":    {Data: []byte("package main\n")},
+		"worktree/.git":          {Data: []byte("gitdir: ../.git/worktrees/worktree\n")},
+		"worktree/dup.go":        {Data: []byte("package main\n")},
+	}
+
+	got, err := WalkFS(fsys, Options{})
+	if err != nil {
+		t.Fatalf("WalkFS: %v", err)
+	}
+	sort.Strings(got)
+	want := []string{"main.go", "sub/keep.go"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("WalkFS = %v, want %v (nested .git dir/file subtrees pruned)", got, want)
+	}
+}
+
 // TestWalkFS_NoGitignore confirms the .git/ prune still fires without
 // a root .gitignore (mirrors TestWalk_NoGitignore).
 func TestWalkFS_NoGitignore(t *testing.T) {

@@ -214,7 +214,7 @@ func collectGitignores(fsys fs.FS) []scopedGitignore {
 			return nil
 		}
 		name := d.Name()
-		if name == ".git" || name == ".ken" || matchScopes(active, path, true) {
+		if name == ".git" || name == ".ken" || matchScopes(active, path, true) || hasNestedGitEntry(fsys, path) {
 			return fs.SkipDir
 		}
 		pushScopes(path)
