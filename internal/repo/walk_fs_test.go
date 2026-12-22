@@ -58,6 +58,35 @@ func TestWalkFS_NestedGitEntryPruned(t *testing.T) {
 	}
 }
 
+func TestWalkFS_NestedGitIgnoreScopesPruned(t *testing.T) {
+	fsys := fstest.MapFS{
+		"main.go":              {Data: []byte("package main\n")},
+		"a/b/keep.go":          {Data: []byte("package b\n")},
+		"a/b/clone/.git/HEAD":  {Data: []byte("ref: refs/heads/main\n")},
+		"a/b/clone/.gitignore": {Data: []byte("*.go\n")},
+		"a/b/clone/dup.go":     {Data: []byte("package main\n")},
+		"a/b/wt/.git":          {Data: []byte("gitdir: ../../../.git/worktrees/wt\n")},
+		"a/b/wt/dup.go":        {Data: []byte("package main\n")},
+	}
+
+	scopes := collectGitignores(fsys)
+	for _, scope := range scopes {
+		if scope.dir != "" {
+			t.Errorf("collectGitignores collected scope from nested repo: %q", scope.dir)
+		}
+	}
+
+	got, err := WalkFS(fsys, Options{})
+	if err != nil {
+		t.Fatalf("WalkFS: %v", err)
+	}
+	sort.Strings(got)
+	want := []string{"a/b/keep.go", "main.go"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("WalkFS = %v, want %v (deep nested git dir/file subtrees pruned)", got, want)
+	}
+}
+
 // TestWalkFS_NoGitignore confirms the .git/ prune still fires without
 // a root .gitignore (mirrors TestWalk_NoGitignore).
 func TestWalkFS_NoGitignore(t *testing.T) {
