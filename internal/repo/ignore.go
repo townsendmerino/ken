@@ -176,6 +176,7 @@ func relToScope(path, scopeDir string) string {
 func collectGitignores(fsys fs.FS) []scopedGitignore {
 	var collected []scopedGitignore
 	var active []scopedGitignore // pruning state during DFS
+	rootHasGit, _ := hasNestedGitEntry(fsys, ".")
 
 	// pushScopes loads both ignore families for directory `dir` and
 	// appends any non-empty scope to both the returned set and the DFS
@@ -217,8 +218,10 @@ func collectGitignores(fsys fs.FS) []scopedGitignore {
 		if name == ".git" || name == ".ken" || matchScopes(active, path, true) {
 			return fs.SkipDir
 		}
-		if nested, _ := hasNestedGitEntry(fsys, path); nested {
-			return fs.SkipDir
+		if rootHasGit {
+			if nested, _ := hasNestedGitEntry(fsys, path); nested {
+				return fs.SkipDir
+			}
 		}
 		pushScopes(path)
 		return nil

@@ -87,6 +87,36 @@ func TestWalk_NestedGitEntryPruned(t *testing.T) {
 	}
 }
 
+func TestWalk_PlainFolderIndexesNestedRepos(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "svc-a/.git/HEAD", []byte("ref: refs/heads/main\n"))
+	write(t, root, "svc-a/z.go", []byte("package a\n"))
+	write(t, root, "svc-b/.git/HEAD", []byte("ref: refs/heads/main\n"))
+	write(t, root, "svc-b/z.go", []byte("package b\n"))
+
+	got, err := Walk(Options{Root: root})
+	if err != nil {
+		t.Fatalf("Walk: %v", err)
+	}
+	sort.Strings(got)
+	want := []string{"svc-a/z.go", "svc-b/z.go"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Walk = %v, want %v (plain multi-repo folder indexes each repo)", got, want)
+	}
+
+	m := NewMatcher(Options{Root: root})
+	for _, rel := range []string{"svc-a", "svc-b"} {
+		if !m.ShouldDescend(rel) {
+			t.Errorf("Matcher should descend into nested repo %s in a plain folder", rel)
+		}
+	}
+	for _, rel := range []string{"svc-a/z.go", "svc-b/z.go"} {
+		if !m.ShouldIndex(rel) {
+			t.Errorf("Matcher should index %s in a plain folder", rel)
+		}
+	}
+}
+
 func TestWalk_RootGitFileStillIndexesRoot(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, ".git", []byte("gitdir: ../.git/worktrees/root\n"))
