@@ -104,7 +104,9 @@ type Options struct {
 // WalkFS returns repo-relative, slash-separated paths of indexable files
 // from fsys, in deterministic lexical order. Directories named ".git"
 // and anything matched by an applicable .gitignore are pruned; binary
-// files and files over the size cap are skipped.
+// files and files over the size cap are skipped. Subdirectories below
+// the root that contain their own .git entry (nested clones/submodules
+// or linked git worktrees) are pruned as well.
 //
 // Nested `.gitignore` files are honored (ADR-015): rules in
 // `subdir/.gitignore` are evaluated relative to `subdir/` and apply
@@ -120,6 +122,10 @@ func WalkFS(fsys fs.FS, opts Options) ([]string, error) {
 	maxAvgLine := resolveMaxAvgLineBytes(opts.MaxAvgLineBytes)
 	maxFiles := resolveMaxFiles(opts.MaxFiles)
 	skipGenerated := opts.SkipGenerated
+	rootHasGit, rootGitErr := hasNestedGitEntry(fsys, ".")
+	if rootGitErr != nil {
+		return nil, rootGitErr
+	}
 
 	// Active scope stack — outer-first, inner-last. Lazily extended
 	// each time fs.WalkDir descends into a new directory; truncated on
@@ -170,6 +176,17 @@ func WalkFS(fsys fs.FS, opts Options) ([]string, error) {
 			name := d.Name()
 			if name == ".git" || name == ".ken" || matchScopes(scopes, path, true) {
 				return fs.SkipDir
+			}
+			// A nested repository or linked worktree carries its own .git
+			// directory or file. Skip the whole subtree so it does not
+			// index a duplicate copy of the parent's sources. This check
+			// is only for subdirectories; the root's .git is allowed.
+			if rootHasGit {
+				if nested, nerr := hasNestedGitEntry(fsys, path); nerr != nil {
+					return nerr
+				} else if nested {
+					return fs.SkipDir
+				}
 			}
 			// Push this directory's ignore files (if any) so its children
 			// see them. Doing the load AFTER the prune-check above is
@@ -222,6 +239,21 @@ func Walk(opts Options) ([]string, error) {
 	return WalkFS(os.DirFS(opts.Root), opts)
 }
 
+// hasNestedGitEntry reports whether dir contains a .git entry, either a
+// directory (nested clone or submodule) or a file (linked worktree).
+// A missing entry is not an error; other stat failures are returned so the
+// walk does not silently index a subtree it could not inspect.
+func hasNestedGitEntry(fsys fs.FS, dir string) (bool, error) {
+	_, err := fs.Stat(fsys, gopath.Join(dir, ".git"))
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
+}
+
 // Matcher caches the per-root indexability rules (every .gitignore in
 // the tree + size cap + binary heuristic) so a file watcher can re-ask
 // "would Walk have included this path?" cheaply on each fsnotify event,
@@ -236,6 +268,7 @@ func Walk(opts Options) ([]string, error) {
 // place to redo a tree walk on every event.
 type Matcher struct {
 	root            string
+	rootHasGit      bool
 	scopes          []scopedGitignore
 	maxFileBytes    int64
 	maxAvgLineBytes int
@@ -246,8 +279,13 @@ type Matcher struct {
 // scope stack, and returns a reusable filter. Same defaults as
 // Walk(opts). See ADR-015 for nested-gitignore semantics.
 func NewMatcher(opts Options) *Matcher {
+	rootHasGit := false
+	if _, err := os.Stat(filepath.Join(opts.Root, ".git")); err == nil {
+		rootHasGit = true
+	}
 	return &Matcher{
 		root:            opts.Root,
+		rootHasGit:      rootHasGit,
 		scopes:          collectGitignores(os.DirFS(opts.Root)),
 		maxFileBytes:    resolveMaxFileBytes(opts.MaxFileBytes),
 		maxAvgLineBytes: resolveMaxAvgLineBytes(opts.MaxAvgLineBytes),
@@ -266,8 +304,9 @@ func (m *Matcher) MaxFileBytes() int64 {
 }
 
 // ShouldDescend reports whether the walker would descend INTO the directory
-// relDir (slash-separated, relative to the matcher's root) — i.e. it isn't
-// .git/.ken and isn't excluded by a directory-scoped ignore rule (or nested
+// relDir (slash-separated, relative to the matcher's root) - i.e. it isn't
+// .git/.ken, isn't a nested git repository/worktree carrying its own .git
+// entry, and isn't excluded by a directory-scoped ignore rule (or nested
 // under one). The watcher uses this to skip watching + walking a newly
 // created/moved-in directory that gitignore excludes (audit R9): without it,
 // `npm install` creating ~30k node_modules/ subdirs each triggers a full
@@ -289,6 +328,35 @@ func (m *Matcher) ancestorDirExcluded(p string) bool {
 	return false
 }
 
+// nestedGitAt reports whether the directory relDir (slash-separated,
+// relative to the matcher's root) contains a .git entry (directory for a
+// nested clone/submodule or file for a linked worktree).
+func (m *Matcher) nestedGitAt(relDir string) bool {
+	if !m.rootHasGit {
+		return false
+	}
+	abs := filepath.Join(m.root, filepath.FromSlash(relDir))
+	_, err := os.Stat(filepath.Join(abs, ".git"))
+	return err == nil
+}
+
+// ancestorHasNestedGit reports whether any directory strictly below the
+// root on the path to relPath contains a .git entry. The root's own .git
+// is intentionally ignored.
+func (m *Matcher) ancestorHasNestedGit(relPath string) bool {
+	for i := strings.IndexByte(relPath, '/'); i >= 0; {
+		if m.nestedGitAt(relPath[:i]) {
+			return true
+		}
+		next := strings.IndexByte(relPath[i+1:], '/')
+		if next < 0 {
+			break
+		}
+		i += 1 + next
+	}
+	return false
+}
+
 func (m *Matcher) ShouldDescend(relDir string) bool {
 	if m == nil {
 		return false
@@ -305,14 +373,20 @@ func (m *Matcher) ShouldDescend(relDir string) bool {
 	if matchScopes(m.scopes, relDir, true) || m.ancestorDirExcluded(relDir) {
 		return false
 	}
+	// Nested git metadata (clones, submodules, linked worktrees) is pruned
+	// just like the root .git directory, but only when the indexed root is
+	// itself a git repository.
+	if m.nestedGitAt(relDir) || m.ancestorHasNestedGit(relDir) {
+		return false
+	}
 	return true
 }
 
 // ShouldIndex reports whether Walk would have included relPath
 // (slash-separated, relative to the matcher's root). Mirrors Walk's
-// rules: not under .git/, not matched by any applicable .gitignore
-// scope, regular file, not binary, within the size cap. A missing
-// file (deleted since the event fired) returns false — the watcher
+// rules: not under .git/ or below a nested git entry, not matched by any
+// applicable .gitignore scope, regular file, not binary, within the size cap.
+// A missing file (deleted since the event fired) returns false - the watcher
 // treats those as "remove from index" via the event op, not via this
 // check.
 //
@@ -337,6 +411,12 @@ func (m *Matcher) ShouldIndex(relPath string) bool {
 	}
 	// Then check the file itself (e.g. `*.log` non-dir rules).
 	if matchScopes(m.scopes, relPath, false) {
+		return false
+	}
+	// Files below a nested clone/submodule or linked worktree are pruned
+	// by WalkFS when the root is a git repository, and must not be indexed
+	// by the watcher either.
+	if m.ancestorHasNestedGit(relPath) {
 		return false
 	}
 	abs := filepath.Join(m.root, filepath.FromSlash(relPath))

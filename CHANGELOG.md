@@ -42,6 +42,7 @@ pre-built binaries.
 
 ### Fixed
 
+- **Nested git repositories and worktrees are skipped when indexing a git repository.** Submodules and nested clones are no longer indexed as part of the parent repository, and linked worktrees do not produce duplicate results. A plain folder with no `.git` of its own that contains several repositories still indexes each one.
 - **`KEN_NO_USAGE_STATS` means the same in `ken` as in `ken-mcp`.** The CLI treated any non-empty value as "off" (so `0` and `false` turned the savings log off); it now reads a boolean (`1`/`true`/`yes`/`on` off, `0`/`false`/`no`/`off` on) and warns on stderr about any other value, as ken-mcp does.
 - **Two clones of the same URL no longer share a directory.** ken-mcp cloned every copy of a URL into one path under
   `$TMPDIR/ken-mcp/` and cleared it first, so a second ken-mcp process (or a rebuild after the cache was purged)
