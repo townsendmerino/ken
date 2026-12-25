@@ -37,6 +37,7 @@ import (
 	"github.com/townsendmerino/ken/internal/embedcache"
 	"github.com/townsendmerino/ken/internal/envcfg"
 	"github.com/townsendmerino/ken/internal/modelfetch"
+	"github.com/townsendmerino/ken/internal/status"
 	"github.com/townsendmerino/ken/internal/usage"
 	kenmcp "github.com/townsendmerino/ken/mcp"
 	mcpdb "github.com/townsendmerino/ken/mcp/db"
@@ -685,6 +686,7 @@ func Run(cfg Config, logger *kenmcp.Logger) {
 	}
 
 	srvCfg := kenmcp.Config{
+		ServerVersion:       status.BuildVersions().Version,
 		GoTyped:             goHost,
 		Cache:               cache,
 		DefaultRepo:         defaultRepo,
