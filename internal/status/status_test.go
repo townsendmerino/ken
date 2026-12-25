@@ -4,12 +4,43 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/townsendmerino/ken/internal/usage"
 )
+
+func TestResolveVersions(t *testing.T) {
+	info := &debug.BuildInfo{
+		Main: debug.Module{Version: "v1.20.1+dirty"},
+		Settings: []debug.BuildSetting{
+			{Key: "vcs.revision", Value: "local-revision"},
+			{Key: "vcs.modified", Value: "true"},
+		},
+		Deps: []*debug.Module{{Path: "github.com/townsendmerino/aikit/v2", Version: "v2.2.0"}},
+	}
+	for _, tc := range []struct {
+		name, version, commit   string
+		wantVersion, wantCommit string
+		wantDirty               bool
+	}{
+		{name: "unstamped build", wantVersion: "v1.20.1+dirty", wantCommit: "local-revision", wantDirty: true},
+		{name: "release stamp wins", version: "v1.20.1", commit: "release-revision", wantVersion: "v1.20.1", wantCommit: "release-revision"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := resolveVersions(info, tc.version, tc.commit)
+			if got.Version != tc.wantVersion || got.VcsRevision != tc.wantCommit || got.VcsDirty != tc.wantDirty {
+				t.Errorf("identity = (%q, %q, dirty=%v), want (%q, %q, dirty=%v)",
+					got.Version, got.VcsRevision, got.VcsDirty, tc.wantVersion, tc.wantCommit, tc.wantDirty)
+			}
+			if got.AikitVersion != "v2.2.0" {
+				t.Errorf("aikit version = %q, want v2.2.0", got.AikitVersion)
+			}
+		})
+	}
+}
 
 // TestBuild_CLI_NoLiveIndex confirms the zero-BuildOptions path
 // (the CLI ken status invocation) populates machine-level fields
