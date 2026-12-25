@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -208,6 +209,34 @@ func TestBench_StdinDrivenJSON(t *testing.T) {
 	// stdout is the structured channel the adapter parses.
 	if !strings.Contains(stderr.String(), "ken bench: indexed") {
 		t.Errorf("expected 'ken bench: indexed …' on stderr, got:\n%s", stderr.String())
+	}
+}
+
+// TestBinary_Version checks that every spelling prints one line to stdout and
+// exits 0, instead of the usage text with exit code 2.
+func TestBinary_Version(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping subprocess version test in -short mode")
+	}
+	binPath := filepath.Join(t.TempDir(), "ken.exe") // Windows needs the extension; elsewhere it is only a name
+	out, err := exec.Command("go", "build", "-o", binPath, "github.com/townsendmerino/ken/cmd/ken").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go build ken: %v\n%s", err, out)
+	}
+	for _, arg := range []string{"version", "--version", "-version", "-v"} {
+		t.Run(arg, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			cmd := testenv.Command(t, binPath, arg)
+			cmd.Stdout = &stdout
+			cmd.Stderr = &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("ken %s: %v\n--stderr--\n%s", arg, err, stderr.String())
+			}
+			got := stdout.String()
+			if !strings.HasPrefix(got, "ken ") || strings.Count(got, "\n") != 1 || !strings.Contains(got, runtime.Version()) {
+				t.Errorf("ken %s = %q, want one line starting with ken and naming %s", arg, got, runtime.Version())
+			}
+		})
 	}
 }
 

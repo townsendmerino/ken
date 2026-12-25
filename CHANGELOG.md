@@ -15,6 +15,12 @@ pre-built binaries.
 
 ## [Unreleased]
 
+### Added
+
+- **`ken --version` and `ken-mcp --version`** (also `-v` and `version`) print one line: version, commit, Go toolchain
+  and aikit version. `ken-mcp --help` prints a short usage text. Before, `ken-mcp` started the server for both and
+  waited on stdin (#207).
+
 ### Changed
 
 - **Built with Go 1.27.5** (was 1.27.4). The `go` directive in `go.mod` is the pin.

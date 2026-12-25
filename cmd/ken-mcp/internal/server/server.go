@@ -37,6 +37,7 @@ import (
 	"github.com/townsendmerino/ken/internal/embedcache"
 	"github.com/townsendmerino/ken/internal/envcfg"
 	"github.com/townsendmerino/ken/internal/modelfetch"
+	"github.com/townsendmerino/ken/internal/status"
 	"github.com/townsendmerino/ken/internal/usage"
 	kenmcp "github.com/townsendmerino/ken/mcp"
 	mcpdb "github.com/townsendmerino/ken/mcp/db"
@@ -247,9 +248,29 @@ func RunSubcommand(args []string) bool {
 		// See ADR-020. Idempotent — re-running the output is safe.
 		_, _ = io.WriteString(os.Stdout, mcpdb.ListenNotifyScript)
 		return true
+	case "version", "--version", "-version", "-v":
+		_, _ = fmt.Fprintln(os.Stdout, status.VersionLine("ken-mcp"))
+		return true
+	case "help", "--help", "-help", "-h":
+		_, _ = io.WriteString(os.Stdout, helpText)
+		return true
 	}
 	return false
 }
+
+// helpText is what `ken-mcp --help` prints.
+const helpText = `ken-mcp — ken's MCP server
+
+usage:
+  ken-mcp                       serve MCP over stdio (the default; an MCP client starts it this way)
+  ken-mcp print-listen-script   print the SQL that sets up Postgres LISTEN/NOTIFY for KEN_DB_LISTEN=1
+  ken-mcp version               print version, commit, Go toolchain and aikit version (also --version, -v)
+  ken-mcp help                  print this help (also --help, -h)
+
+The server is configured through environment variables. KEN_MCP_TRANSPORT=http
+serves Streamable HTTP instead of stdio. See docs/USERS.md:
+https://github.com/townsendmerino/ken/blob/main/docs/USERS.md
+`
 
 // NewLogger returns ken-mcp's stderr logger at the level KEN_MCP_LOG_LEVEL
 // names.
