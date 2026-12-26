@@ -74,7 +74,7 @@ ken/
 ├── demos/                   # downloadable mcp.Run demo corpora + transcripts
 ├── docs/                    # this file, USERS, DEVELOPERS, BENCH, PERF-expectations, internal/ (ADRs)
 ├── testdata/                # fixtures (large per-machine artifacts gitignored)
-├── LICENSE · NOTICE         # MIT (ken's own code); attribution for potion-code-16M (MIT) + arctic-embed (Apache-2.0)
+├── LICENSE · NOTICE         # Apache-2.0 (ken's own code); attribution for potion-code-16M (MIT) + arctic-embed (Apache-2.0)
 ├── README.md · CLAUDE.md · ARCHITECTURE.md · CHANGELOG.md
 └── go.mod                   # module github.com/townsendmerino/ken
 
@@ -499,11 +499,11 @@ Verified license chain:
 | ↳ distilled from `nomic-ai/CodeRankEmbed` | MIT | Nomic AI |
 | ↳↳ based on `snowflake-arctic-embed-m-long` | Apache-2.0 | Snowflake |
 
-Every link in the model-weight provenance chain above is permissive and MIT-compatible (MIT ∪ Apache-2.0). ken is MIT-licensed and redistributes the weights freely. The Go-module dependency surface (listed in [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md)) adds a third permissive license family — **MPL-2.0** — via `github.com/go-sql-driver/mysql` v1.10.0 (added in v0.7.2 for Tier 2 MySQL support; see [ADR-019](internal/DECISIONS.md#adr-019-mysql-engine--schema-filtering-for-multi-schema-dev-databases)). MPL-2.0 is file-level copyleft, not viral: it requires modifications to MPL-licensed source files to remain under MPL-2.0, but does not extend to code that merely imports or links to the library. ken consumes `go-sql-driver/mysql` as an unmodified upstream module, so redistribution within ken's binaries is unencumbered.
+Every link in the model-weight provenance chain above is permissive and Apache-2.0-compatible (MIT ∪ Apache-2.0). ken is Apache-2.0-licensed and redistributes the weights freely. The Go-module dependency surface (listed in [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md)) adds a third permissive license family — **MPL-2.0** — via `github.com/go-sql-driver/mysql` v1.10.0 (added in v0.7.2 for Tier 2 MySQL support; see [ADR-019](internal/DECISIONS.md#adr-019-mysql-engine--schema-filtering-for-multi-schema-dev-databases)). MPL-2.0 is file-level copyleft, not viral: it requires modifications to MPL-licensed source files to remain under MPL-2.0, but does not extend to code that merely imports or links to the library. ken consumes `go-sql-driver/mysql` as an unmodified upstream module, so redistribution within ken's binaries is unencumbered.
 
 **Attribution required.** MIT requires attribution preservation; Apache-2.0 has NOTICE-propagation expectations; MPL-2.0 requires the upstream license text to ship with any redistributed source. The repo ships:
 
-- `LICENSE` — ken's MIT license
+- `LICENSE` — ken's Apache-2.0 license
 - `NOTICE` — attribution for redistributed weights:
   - `potion-code-16M` (MIT, © Minish Lab)
   - Upstream `snowflake-arctic-embed-m-long` (Apache-2.0, © Snowflake)

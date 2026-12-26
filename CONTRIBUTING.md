@@ -105,5 +105,5 @@ quality/perf claim. See
 
 ## License
 
-ken is MIT ([LICENSE](LICENSE)). By contributing you agree your
+ken is Apache-2.0 ([LICENSE](LICENSE)). By contributing you agree your
 contributions are licensed under the same terms.

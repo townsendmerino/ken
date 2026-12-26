@@ -155,7 +155,7 @@ homebrew_casks:
       token: "{{ .Env.TAP_GITHUB_TOKEN }}"
     homepage: "https://github.com/townsendmerino/ken"
     description: "Fast hybrid code search for agents — pure Go, MCP-compatible with semble"
-    license: "MIT"
+    license: "Apache-2.0"
 
 # Scoop bucket (Windows). GoReleaser generates the manifest and pushes it
 # to townsendmerino/scoop-bucket on each release. Same PAT.
@@ -169,4 +169,4 @@ scoops:
     directory: bucket
     homepage: "https://github.com/townsendmerino/ken"
     description: "Fast hybrid code search for agents — pure Go, MCP-compatible with semble"
-    license: MIT
+    license: Apache-2.0
