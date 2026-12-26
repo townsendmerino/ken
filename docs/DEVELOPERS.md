@@ -749,6 +749,6 @@ it should be clean before pushing.
 
 ### License
 
-MIT. See [LICENSE](../LICENSE) and
+Apache-2.0. See [LICENSE](../LICENSE) and
 [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) for upstream
 attributions.

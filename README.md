@@ -5,7 +5,7 @@ ken is code search built for coding agents: a pure-Go, single-binary engine that
 **Fast hybrid code search for agents.** Pure Go, single static binary, drop-in MCP-compatible with [MinishLab/semble](https://github.com/MinishLab/semble) — same tool schemas, same output format, install steps swapped to a Go binary.
 
 [![CI](https://github.com/townsendmerino/ken/actions/workflows/ci.yml/badge.svg)](https://github.com/townsendmerino/ken/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/townsendmerino/ken.svg)](https://pkg.go.dev/github.com/townsendmerino/ken)
 ![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-blue)
 
@@ -233,7 +233,7 @@ The crowded part of this category splits on one axis: **what you have to run.** 
 | Token savings | **~46× vs grep+Read**, measured + reproducible | not published | vendor-claimed −39% vs a baseline |
 | Speed | index ~1.6 s / 13 k chunks; hybrid search p50 ~1.5 ms (measured) | vendor: "10 k files in seconds, ms queries" | depends on the vector DB + network |
 | Languages (structural) | 16 (tree-sitter; 14 extractors) | 10 | chunk-level, language-agnostic |
-| License | MIT | MIT | MIT |
+| License | Apache-2.0 | MIT | MIT |
 
 Two caveats. **First**, ken's numbers ship with reproduction commands ([docs/BENCH.md](docs/BENCH.md)); the cells marked "not published" mean we found no standard-benchmark figure to cite and have not independently benchmarked the others' speed — architecture, dependencies, and license are the verifiable axes (as of June 2026). **Second**, the tools optimize for different things — grepai adds call-graph tracing; claude-context leans on a managed vector DB for scale-out. ken's specific claim is **near-grep recall at ~1–2 orders of magnitude fewer tokens, from one binary with no external services, every number reproducible.**
 
@@ -322,6 +322,6 @@ ken stands on MinishLab's shoulders — the retrieval algorithm, the model, the 
 
 ## License
 
-ken is [MIT-licensed](LICENSE). It bundles attribution for the redistributed model weights in [`NOTICE`](NOTICE) and a generated dependency-license list in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md); every link in the provenance chain is permissive (MIT, Apache-2.0, MPL-2.0). See [docs/DESIGN.md §6](docs/DESIGN.md#6-license--attribution-chain).
+ken is [Apache-2.0-licensed](LICENSE). It bundles attribution for the redistributed model weights in [`NOTICE`](NOTICE) and a generated dependency-license list in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md); every link in the provenance chain is permissive (MIT, Apache-2.0, MPL-2.0). See [docs/DESIGN.md §6](docs/DESIGN.md#6-license--attribution-chain).
 
 For contributors: [`CLAUDE.md`](CLAUDE.md) has the build/test/formatting conventions and the project's invariants (precision contract, stdout/stderr contract).
