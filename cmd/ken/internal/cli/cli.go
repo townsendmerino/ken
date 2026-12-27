@@ -391,8 +391,19 @@ func parseAdaptiveSpec(spec string) (float64, int, error) {
 	return threshold, minN, nil
 }
 
-// JSONResult is the per-result shape emitted by `ken search --json` and by
-// the per-query records of `ken bench`. Field names match what the semble
+// JSONSearchOutput is the envelope emitted by `ken search --json`: the
+// query and mode that produced the hits, how many there are, and the hits
+// themselves (always an array, never null, so scripts can iterate it
+// unconditionally).
+type JSONSearchOutput struct {
+	Query   string       `json:"query"`
+	Mode    string       `json:"mode"`
+	Count   int          `json:"count"`
+	Results []JSONResult `json:"results"`
+}
+
+// JSONResult is the per-result shape inside `ken search --json` output and
+// in the per-query records of `ken bench`. Field names match what the semble
 // benchmark adapter expects (see docs/BENCH.md and bench/semble/run_ken.py).
 type JSONResult struct {
 	FilePath  string  `json:"file_path"`
