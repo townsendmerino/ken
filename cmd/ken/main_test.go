@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/townsendmerino/ken/engine"
 	"github.com/townsendmerino/ken/internal/testenv"
 )
 
@@ -221,5 +222,44 @@ func TestParseSearchArgs_PathScope(t *testing.T) {
 	}
 	if _, err := parseSearchArgs([]string{"repo", "q", "--path"}); err == nil {
 		t.Error("--path without a value should be an error")
+	}
+}
+
+func TestSearchJSONOutputEnvelope(t *testing.T) {
+	out := searchJSONOutput("validate user", "bm25", []engine.Hit{
+		{File: "auth.go", StartLine: 10, EndLine: 20, Score: 0.5, Label: "label\n", Text: "func validate() {}"},
+	})
+	data, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Query   string `json:"query"`
+		Mode    string `json:"mode"`
+		Count   int    `json:"count"`
+		Results []struct {
+			FilePath  string  `json:"file_path"`
+			StartLine int     `json:"start_line"`
+			EndLine   int     `json:"end_line"`
+			Score     float64 `json:"score"`
+			Content   string  `json:"content"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("unmarshal %s: %v", data, err)
+	}
+	if got.Query != "validate user" || got.Mode != "bm25" || got.Count != 1 || len(got.Results) != 1 {
+		t.Fatalf("envelope = %+v", got)
+	}
+	r := got.Results[0]
+	if r.FilePath != "auth.go" || r.StartLine != 10 || r.EndLine != 20 || r.Score != 0.5 || r.Content != "label\nfunc validate() {}" {
+		t.Fatalf("result = %+v", r)
+	}
+	empty, err := json.Marshal(searchJSONOutput("nothing", "hybrid", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(empty), `"count":0`) || !strings.Contains(string(empty), `"results":[]`) {
+		t.Fatalf("empty envelope = %s, want count 0 and an empty results array", empty)
 	}
 }

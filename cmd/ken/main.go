@@ -468,9 +468,14 @@ type searchArgs struct {
 	excludePath    string // --exclude-path SUBSTR: drop files whose path contains it
 }
 
+// searchJSONOutput builds the `ken search --json` envelope for one query.
+func searchJSONOutput(query, mode string, hs []engine.Hit) cli.JSONSearchOutput {
+	results := hitsToJSON(hs)
+	return cli.JSONSearchOutput{Query: query, Mode: mode, Count: len(results), Results: results}
+}
+
 // hitsToJSON is toJSONResults for engine hits. Content is the chunk as the
-// index stores it, enrichment label included (Label+Text), which is what
-// `ken search --json` has always printed.
+// index stores it, enrichment label included (Label+Text).
 func hitsToJSON(hs []engine.Hit) []cli.JSONResult {
 	out := make([]cli.JSONResult, len(hs))
 	for i, h := range hs {
@@ -649,9 +654,10 @@ func cmdSearch(args []string) int {
 		recordInteractiveSearchUsage("search", results, sa.root)
 	}
 	if sa.jsonOut {
-		// Always emit a valid JSON array, even for zero results — the
-		// benchmark adapter relies on parseable output unconditionally.
-		if err := json.NewEncoder(os.Stdout).Encode(hitsToJSON(results)); err != nil {
+		// Always emit the JSON envelope, even for zero results (results
+		// stays an empty array) — scripts rely on parseable output
+		// unconditionally.
+		if err := json.NewEncoder(os.Stdout).Encode(searchJSONOutput(sa.query, sa.mode, results)); err != nil {
 			fmt.Fprintln(os.Stderr, "ken: "+err.Error())
 			return 1
 		}
