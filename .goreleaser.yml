@@ -56,8 +56,11 @@ builds:
       - grammar_subset_css
       - grammar_subset_scss
       - grammar_subset_r
-    ldflags:
-      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}}
+    ldflags: &release_ldflags
+      - >-
+        -s -w
+        -X github.com/townsendmerino/ken/internal/status.releaseVersion=v{{.Version}}
+        -X github.com/townsendmerino/ken/internal/status.releaseCommit={{.FullCommit}}
 
   - id: ken-mcp
     binary: ken-mcp
@@ -69,8 +72,7 @@ builds:
     flags:
       - -trimpath
     tags: *subset_tags
-    ldflags:
-      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}}
+    ldflags: *release_ldflags
 
 archives:
   - id: default

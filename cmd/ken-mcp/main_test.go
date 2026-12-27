@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"debug/buildinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -157,6 +158,14 @@ func TestBinary_StdoutIsCleanJSONRPC(t *testing.T) {
 		t.Fatalf("Connect: %v\n--stderr--\n%s", err, stderr.String())
 	}
 	defer sess.Close()
+
+	buildInfo, err := buildinfo.ReadFile(binPath)
+	if err != nil {
+		t.Fatalf("read ken-mcp build info: %v", err)
+	}
+	if got, want := sess.InitializeResult().ServerInfo.Version, buildInfo.Main.Version; got != want {
+		t.Errorf("initialize serverInfo.version = %q, want binary version %q", got, want)
+	}
 
 	tl, err := sess.ListTools(ctx, nil)
 	if err != nil {

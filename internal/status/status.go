@@ -95,19 +95,15 @@ type Status struct {
 
 // Versions identifies what's running.
 type Versions struct {
-	// Version is the main module's version from
-	// debug.ReadBuildInfo — a semver tag for a `go install`ed
-	// binary, "(devel)" for a local `go build`, empty when build
-	// info is unavailable.
+	// Version is the release stamp, or the main module version reported by
+	// debug.ReadBuildInfo when the binary has no release stamp.
 	Version string
 
-	// VcsRevision is the git commit SHA at build time, from
-	// debug.ReadBuildInfo's vcs.revision setting. Empty for
-	// `go run` (no VCS info) or `go install` without -trimpath.
+	// VcsRevision is the stamped release commit or the vcs.revision setting
+	// from debug.ReadBuildInfo, if available.
 	VcsRevision string
 
-	// VcsDirty is true if the build had uncommitted changes per
-	// vcs.modified=true. Useful flag when an issue is filed.
+	// VcsDirty reports uncommitted changes for a build without a release commit stamp.
 	VcsDirty bool
 
 	// AikitVersion is the semver of the github.com/townsendmerino/aikit
@@ -328,7 +324,7 @@ func Build(opts BuildOptions) Status {
 		now = time.Now()
 	}
 	st := Status{
-		Versions:    discoverVersions(),
+		Versions:    BuildVersions(),
 		EmbedModel:  inspectModel(resolveEmbedModelDir(opts.EmbedModelDir)),
 		RerankModel: inspectModel(resolveRerankModelDir(opts.RerankModelDir)),
 		Enrichment:  enrichmentInfo(opts.EnrichEnv),
@@ -360,22 +356,32 @@ func Build(opts BuildOptions) Status {
 	return st
 }
 
-// discoverVersions reads debug.ReadBuildInfo for the linked module
-// versions + the VCS commit + GoVersion. Returns a struct with
-// whatever fields could be populated; missing pieces stay zero.
-func discoverVersions() Versions {
-	v := Versions{GoVersion: runtime.Version()}
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
+// GoReleaser sets these with linker -X for both binaries.
+// concurrency: read-only after init.
+var releaseVersion, releaseCommit string
+
+// BuildVersions reports the running binary's release or Go build metadata.
+func BuildVersions() Versions {
+	info, _ := debug.ReadBuildInfo()
+	return resolveVersions(info, releaseVersion, releaseCommit)
+}
+
+func resolveVersions(info *debug.BuildInfo, version, commit string) Versions {
+	v := Versions{Version: version, VcsRevision: commit, GoVersion: runtime.Version()}
+	if info == nil {
 		return v
 	}
-	v.Version = info.Main.Version
+	if version == "" {
+		v.Version = info.Main.Version
+	}
 	for _, s := range info.Settings {
 		switch s.Key {
 		case "vcs.revision":
-			v.VcsRevision = s.Value
+			if commit == "" {
+				v.VcsRevision = s.Value
+			}
 		case "vcs.modified":
-			v.VcsDirty = s.Value == "true"
+			v.VcsDirty = commit == "" && s.Value == "true"
 		}
 	}
 	for _, dep := range info.Deps {
