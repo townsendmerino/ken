@@ -59,7 +59,7 @@ jobs:
       # platforms and there's no value in running it twice).
       - name: golangci-lint
         if: matrix.os == 'ubuntu-latest'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           # v2.13.0 (2026-08-19) is the first release with go 1.27 support — its
           # prebuilt binaries are built with go 1.27, so the default binary mode
@@ -74,7 +74,7 @@ jobs:
       # unchecked errors and dead assignments piled up unnoticed.
       - name: golangci-lint (bench tag)
         if: matrix.os == 'ubuntu-latest'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.14.0
           args: --build-tags=bench

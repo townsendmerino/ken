@@ -23,6 +23,11 @@ pre-built binaries.
   characters the model's vocabulary lacks (emoji, for one) gets a different vector. Snapshots and the embed cache from
   an earlier build are rebuilt on first use. A prebuilt index keeps its old vectors until you run `build-index` again.
 
+- **aikit v2.4.0** (was v2.2.0). Nothing changes in what ken returns: the packages ken ranks with (`embed`, `bm25`,
+  `ann`, `chunk`, `fuse`, `topk`, `encoder`, `tokenizer`) are the same source in both versions. The releases in between
+  are `linalg` kernels (batched int8 and `Q8_0` products, attention groups, more GGUF low-bit formats), which upstream
+  reports as bit-identical, and sharded-file support in `safetensors`.
+
 - **gotreesitter 0.59.0** (1.20.1 shipped 0.57.0). Upstream now parses every grammar with its C-faithful core, so
   some syntax trees differ, and with them the label line ken puts on a chunk (`# ken: func: … | calls: …`). Against
   0.58.0, labels change in 8 of the 63 benchmark repositories (C++, Swift, Scala and one Go repository); the other 55
@@ -33,9 +38,9 @@ pre-built binaries.
   in total with 0.58.0 and 6.5 s with 0.59.0 on an M1 Pro (alamofire 7.7–10 s → 0.3 s, vapor 6.2–6.7 s → 0.3 s). The
   `ken` and `ken-mcp` binaries are about 1.6 MB larger.
 
-- **go-git 5.19.4, MCP go-sdk 1.9.1 and modernc.org/sqlite 1.64.0** (1.20.1 shipped go-sdk 1.8.0 and sqlite 1.62.0).
-  go-git brings `golang.org/x/crypto` 0.59.0 and `golang.org/x/net` 0.62.0 with it. `THIRD_PARTY_LICENSES.md` is
-  regenerated; it still listed aikit v1.86.0.
+- **go-git 5.19.5, MCP go-sdk 1.9.1, modernc.org/sqlite 1.64.0, pgx 5.14.1 and jsonschema-go 0.4.4** (1.20.1 shipped
+  go-git 5.19.3, go-sdk 1.8.0, sqlite 1.62.0, pgx 5.13.0 and jsonschema-go 0.4.3). go-git brings `golang.org/x/crypto`
+  0.60.0 and `golang.org/x/net` 0.64.0 with it, pgx brings puddle 2.2.4. `THIRD_PARTY_LICENSES.md` is regenerated.
 
 - **Docs audit.** README, ARCHITECTURE, USERS, DEVELOPERS, DESIGN, BENCH and PERF-expectations now match the code: the Go 1.27 floor, the aikit v2 layout (DESIGN §1 shows the current ken and aikit trees), the typed-tier packages in the import graph, tool arguments and env vars that were missing (`KEN_MODEL_DIR`, `KEN_RERANK_MODEL_DIR`, `KEN_RERANK_CACHE`, `KEN_USAGE_STATS_PATH`, `KEN_DB_STARTUP_TIMEOUT`), sixteen structural languages from fourteen extractors, and dead links. The never-implemented `KEN_STRUCTURAL_GRAPH` flag is no longer described as live.
 - **The edit hook (`ken hook check-edit` and `ken hook stop`) is now documented as optional, opt-in.** In the F9 trial it made 44 reports over six sessions: 38 described breakage the agent's next edit fixed anyway, and the 2 that were real and acted on were also caught by the agent's own `go vet` within seconds. USERS.md, the README, ARCHITECTURE.md and `ken hook --help` now say it pays in a repository without fast vet or build feedback (ADR-069). Docs only: nothing in ken ever registered the hook, and a setup that has it keeps working unchanged. `go_references` and the `go_check_edit`, `ts_check_edit` and `py_check_edit` tools are unchanged.
