@@ -389,6 +389,41 @@ func discoverVersions() Versions {
 	return v
 }
 
+// VersionLine is the one line `<program> --version` prints: the program's
+// version, commit, Go toolchain and aikit version, from the same build info
+// as the status overview. A part the build info lacks is left out.
+func VersionLine(program string) string {
+	return discoverVersions().line(program)
+}
+
+func (v Versions) line(program string) string {
+	parts := []string{program}
+	if v.Version != "" {
+		parts = append(parts, v.Version)
+	}
+	if v.VcsRevision != "" {
+		parts = append(parts, "commit "+v.shortCommit())
+	}
+	parts = append(parts, v.GoVersion)
+	if v.AikitVersion != "" {
+		parts = append(parts, "aikit "+v.AikitVersion)
+	}
+	return strings.Join(parts, " ")
+}
+
+// shortCommit is the commit cut to 12 characters, marked when the build had
+// uncommitted changes.
+func (v Versions) shortCommit() string {
+	commit := v.VcsRevision
+	if len(commit) > 12 {
+		commit = commit[:12]
+	}
+	if v.VcsDirty {
+		commit += " (dirty)"
+	}
+	return commit
+}
+
 func resolveEmbedModelDir(override string) string {
 	if override != "" {
 		return override

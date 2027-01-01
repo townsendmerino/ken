@@ -46,6 +46,19 @@ func TestBuild_CLI_NoLiveIndex(t *testing.T) {
 
 // TestBuild_ModelPresent stats a present model file and confirms
 // the size + mtime get reported.
+func TestVersions_Line(t *testing.T) {
+	full := Versions{
+		Version: "v1.20.1", VcsRevision: "0123456789abcdef0123", VcsDirty: true,
+		AikitVersion: "v2.2.0", GoVersion: "go1.27.5",
+	}
+	if got, want := full.line("ken"), "ken v1.20.1 commit 0123456789ab (dirty) go1.27.5 aikit v2.2.0"; got != want {
+		t.Errorf("line = %q, want %q", got, want)
+	}
+	if got, want := (Versions{GoVersion: "go1.27.5"}).line("ken-mcp"), "ken-mcp go1.27.5"; got != want {
+		t.Errorf("line without build info = %q, want %q", got, want)
+	}
+}
+
 func TestBuild_ModelPresent(t *testing.T) {
 	dir := t.TempDir()
 	modelPath := filepath.Join(dir, "model.safetensors")

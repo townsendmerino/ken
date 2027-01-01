@@ -32,15 +32,7 @@ func RenderText(s Status, verbose bool) string {
 		fmt.Fprintf(&b, "  version:       %s\n", v.Version)
 	}
 	if v.VcsRevision != "" {
-		commit := v.VcsRevision
-		if len(commit) > 12 {
-			commit = commit[:12]
-		}
-		dirty := ""
-		if v.VcsDirty {
-			dirty = " (dirty)"
-		}
-		fmt.Fprintf(&b, "  commit:        %s%s\n", commit, dirty)
+		fmt.Fprintf(&b, "  commit:        %s\n", v.shortCommit())
 	}
 	if v.AikitVersion != "" {
 		fmt.Fprintf(&b, "  aikit:         %s\n", v.AikitVersion)

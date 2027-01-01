@@ -458,6 +458,50 @@ func TestBinary_PrintListenScript_StdoutIsScript(t *testing.T) {
 	}
 }
 
+// TestBinary_VersionAndHelp checks that asking ken-mcp for its version or its
+// usage prints that and exits, instead of starting the server and waiting for
+// JSON-RPC on stdin.
+func TestBinary_VersionAndHelp(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping subprocess subcommand test in -short mode")
+	}
+	binPath := buildKenMCPOnce(t)
+
+	run := func(t *testing.T, arg string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		cmd := testenv.Command(t, binPath, arg)
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("ken-mcp %s: %v\n--stderr--\n%s", arg, err, stderr.String())
+		}
+		if stderr.Len() != 0 {
+			t.Errorf("ken-mcp %s wrote to stderr (should be silent):\n%s", arg, stderr.String())
+		}
+		return stdout.String()
+	}
+
+	for _, arg := range []string{"version", "--version", "-version", "-v"} {
+		t.Run(arg, func(t *testing.T) {
+			got := run(t, arg)
+			if !strings.HasPrefix(got, "ken-mcp ") || strings.Count(got, "\n") != 1 || !strings.Contains(got, runtime.Version()) {
+				t.Errorf("ken-mcp %s = %q, want one line starting with ken-mcp and naming %s", arg, got, runtime.Version())
+			}
+		})
+	}
+	for _, arg := range []string{"help", "--help", "-help", "-h"} {
+		t.Run(arg, func(t *testing.T) {
+			got := run(t, arg)
+			for _, want := range []string{"stdio", "KEN_MCP_TRANSPORT=http", "print-listen-script", "docs/USERS.md"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("ken-mcp %s output missing %q:\n%s", arg, want, got)
+				}
+			}
+		})
+	}
+}
+
 // TestBinary_StdoutIsCleanJSONRPC_WithListen is the v0.8.0 sibling of
 // _WithDB / _WithSQLite / _WithMySQL: spawns the real ken-mcp binary
 // with Postgres DSN + KEN_DB_LISTEN=1 set so the listener goroutine
